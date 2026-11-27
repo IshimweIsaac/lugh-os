@@ -59,7 +59,7 @@ FocusScope {
     function close() {
         if (!_open) return;
         _open = false;
-        // Hand the keyboard back to whoever had it (the Dock refocuses a tile).
+        // Hand the keyboard back to whoever had it (the Panel refocuses a tile).
         const prev = _prevFocus;
         _prevFocus = null;
         if (prev && prev !== menu) prev.forceActiveFocus();
