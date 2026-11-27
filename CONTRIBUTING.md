@@ -1,111 +1,58 @@
 # Contributing to Lugh
 
-Thanks for helping build Lugh. This page covers how changes get in: where the plans live, how to build, how to write commits, and the rules code and UI must follow.
+## Before you start
 
-## Read first
+- Plans and specs are indexed in [docs/README.md](docs/README.md). A change that alters behaviour described in a spec updates that spec in the same PR.
+- A new major decision (a dependency, a protocol, a default) gets a new ADR in [DECISIONS.md](docs/DECISIONS.md). Specs link to ADRs instead of repeating the reasoning.
+- Set up your machine with [docs/dev/setup.md](docs/dev/setup.md). `make help` lists every target.
 
-| What | Where |
-|---|---|
-| What Lugh is and who it's for | [docs/VISION.md](docs/VISION.md) |
-| Build order and phases | [docs/ROADMAP.md](docs/ROADMAP.md), [docs/phases/](docs/phases/) |
-| How the pieces fit, repo layout | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
-| Component specs | [docs/specs/](docs/specs/) |
-| Decisions (ADRs) | [docs/DECISIONS.md](docs/DECISIONS.md) |
-| Colors, type, motion, states | [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md) |
+## Pull requests
 
-- A change that alters behaviour described in a spec updates that spec in the same PR.
-- A new major decision (a dependency, a protocol, a default) gets a new ADR in `DECISIONS.md`. Specs link to ADRs instead of repeating the reasoning.
-- Each doc shows its status at the top: **Draft**, **Approved** or **Implemented**.
+1. Branch from `main` as `<type>/<short-topic>`, e.g. `fix/boot-marker-timeout`. One topic per PR.
+2. Run the checks below before pushing. If you touched `iso/`, `branding/` or `packaging/`, also run `make iso && make test-boot`; if you touched the desktop, `make test-desktop`.
+3. Say what changed and why, link the phase task, spec section or ADR, and add screenshots for any visible change.
+4. CI must be green and one maintainer must approve. PRs are squash-merged, so the PR title must be a conventional commit.
 
-## Build and run
+## Commits
 
-Set up your machine with [docs/dev/setup.md](docs/dev/setup.md), then:
-
-```sh
-make help         # every target, with a one-line description
-make iso          # build the ISO inside the Debian trixie build container
-make run-uefi     # boot it in QEMU
-make test-boot    # headless boot test in all firmware modes
-```
-
-ISOs and packages are always built inside the Debian trixie container (`scripts/build-env/Containerfile`), never with the host's live-build. Rust and QML code builds on the host.
-
-## Branches and pull requests
-
-1. Fork, or create a branch from `main` named `<type>/<short-topic>`, e.g. `feat/grub-theme` or `fix/boot-marker-timeout`.
-2. Keep each PR to one topic. Small PRs get reviewed faster.
-3. Before pushing, run the checks CI runs (see [Code style](#code-style)) and, if you touched `iso/`, `branding/` or `packaging/`, `make iso && make test-boot`.
-4. Open the PR against `main`. Describe what changed and why, link the phase task, spec section or ADR it implements, and add screenshots or a short screen recording for any visible change.
-5. CI must be green and one maintainer must approve. PRs are merged with **squash**, so the PR title must itself be a conventional commit.
-
-## Commit messages
-
-We use [Conventional Commits](https://www.conventionalcommits.org/). Changelogs and version bumps are generated from them.
+[Conventional Commits](https://www.conventionalcommits.org/), with a [DCO](https://developercertificate.org/) sign-off (`git commit -s`; `git rebase --signoff main` signs a whole branch). Unsigned commits are not merged.
 
 ```
-<type>(<scope>): <summary in the imperative, ≤ 72 chars>
+<type>(<scope>): <imperative summary, ≤ 72 chars>
 
-<body: what and why, wrapped at 72>
+<what and why, wrapped at 72>
 
 Signed-off-by: Your Name <you@example.com>
 ```
 
 - **Types:** `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`, `style`, `revert`.
-- **Scopes** follow the top-level directory or component: `iso`, `branding`, `common`, `shell`, `compositor`, `installer`, `packaging`, `ci`, `docs`, …
-- Breaking changes: add `!` after the type/scope (`feat(shell)!: …`) and a `BREAKING CHANGE:` footer.
-
-Examples:
-
-```
-feat(branding): add GRUB theme with Inter font
-fix(iso): pin Mozilla repo so firefox wins over firefox-esr
-docs(specs): describe boot marker in build-and-release
-```
-
-## Sign your work (DCO)
-
-Every commit must carry a `Signed-off-by:` line certifying the [Developer Certificate of Origin](https://developercertificate.org/): that you wrote the change, or otherwise have the right to submit it under the project's license. Use your real name and an email you can be reached at.
-
-```sh
-git commit -s                       # adds the line for you
-git commit --amend -s --no-edit     # fix the last commit
-git rebase --signoff main           # sign every commit on your branch
-```
-
-PRs with unsigned commits are not merged.
+- **Scopes:** the directory or component: `iso`, `branding`, `common`, `shell`, `greeter`, `session`, `packaging`, `ci`, `docs`, …
+- Breaking changes: `feat(shell)!: …` plus a `BREAKING CHANGE:` footer.
 
 ## Code style
 
-CI enforces all of these; run them locally before you push.
+CI enforces these.
 
-| Language | Rules | Command |
-|---|---|---|
-| Rust | `rustfmt` defaults; no clippy warnings; toolchain pinned in `rust-toolchain.toml` | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` |
-| QML | `qmllint` clean; components from `ui/components/` (LughUI) instead of one-off styling | `qmllint ui/**/*.qml` |
-| Shell | `#!/usr/bin/env bash` with `set -euo pipefail`; `shellcheck` clean | `shellcheck scripts/**/*.sh` |
-| Debian packaging | `lintian` with no errors | `lintian <package>.deb` |
-| Everything | [`.editorconfig`](.editorconfig): UTF-8, LF, 4 spaces for Rust/QML/shell, 2 for YAML/JSON/TOML/Markdown, tabs in Makefiles | your editor's EditorConfig support |
+| Language | Check |
+|---|---|
+| Rust | `make check` (`cargo fmt --check`, `clippy -D warnings`, `cargo test`); toolchain pinned in `rust-toolchain.toml` |
+| QML | `qmllint` clean, and `make qml-check` loads every surface without warnings |
+| Shell | `#!/usr/bin/env bash`, `set -euo pipefail`, `shellcheck` clean |
+| Debian packaging | no `lintian` errors (`make debs` runs it) |
+| All | [`.editorconfig`](.editorconfig) |
 
-Also:
-
-- New source files start with an SPDX header: `// SPDX-License-Identifier: GPL-3.0-or-later` (or `#` for shell/TOML).
+- New source files start with an SPDX header: `SPDX-License-Identifier: GPL-3.0-or-later`.
 - D-Bus names use the placeholder `space.lugh.*` until a domain is chosen.
-- Performance is a feature: changes on a hot path (compositor, shell, boot) note their effect against the budgets in the phase doc.
+- Changes on a hot path (shell, compositor, boot) state their effect against the budgets in [shell-performance](docs/dev/shell-performance.md) or the phase doc.
 
-## Design system rule
+## UI
 
-Every piece of UI follows [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md). In particular:
+Every UI follows [DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md): tokens instead of hard-coded values, shared components from `ui/components/` (LughUI), every interactive state (§7), visible keyboard focus, nothing conveyed by color alone, and reduced motion respected. Check light (the default) and dark.
 
-- Use design-system tokens (color, type, spacing, radius, motion) — never hard-coded values.
-- **Every interactive component implements all states** from DESIGN-SYSTEM §7: hover, pressed, keyboard focus, selected, disabled, loading, empty and error. A PR that adds a component without them is not done.
-- Light theme is the default; check your change in dark too.
-- Keyboard focus is always visible, information is never conveyed by color alone, and motion respects "reduce motion" (DESIGN-SYSTEM §10).
-- Shared components go in `ui/components/` so all apps and all three desktop modes stay consistent.
+## Bugs and security
 
-## Reporting bugs and security issues
-
-Open an issue with the Lugh version (`cat /etc/os-release`), what you did, what you expected and what happened; attach `journalctl -b` output when relevant. Report security issues privately to the maintainers instead of in a public issue.
+Open an issue with the Lugh version (`cat /etc/os-release`), what you did, expected and got, plus `journalctl -b` when relevant. Report security issues privately to the maintainers.
 
 ## License
 
-By contributing you agree that your contributions are licensed under [GPL-3.0-or-later](LICENSE).
+Contributions are licensed under [GPL-3.0-or-later](LICENSE).
