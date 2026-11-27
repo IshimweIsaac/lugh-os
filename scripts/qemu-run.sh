@@ -171,8 +171,6 @@ case "$mode" in
     vars="${OUT}/OVMF_VARS.fd"
     prepare_vars "$tmpl" "$vars"
     machine_args=(-machine q35)
-    fw_args=(-drive "if=pflash,format=$(fw_format "$code"),readonly=on,file=${code}"
-             -drive "if=pflash,format=$(fw_format "$tmpl"),file=${vars}")
     ;;
   uefi-sb)
     code="${OVMF_CODE_SB:-$(find_fw OVMF_CODE_4M.secboot.fd OVMF_CODE.secboot.4m.fd OVMF_CODE.secboot.fd || true)}"
@@ -186,13 +184,15 @@ case "$mode" in
     machine_args=(-machine q35,smm=on
                   -global driver=cfi.pflash01,property=secure,value=on
                   -global ICH9-LPC.disable_s3=1)
-    fw_args=(-drive "if=pflash,format=$(fw_format "$code"),readonly=on,file=${code}"
-             -drive "if=pflash,format=$(fw_format "$tmpl"),file=${vars}")
     ;;
   bios)
     machine_args=(-machine pc)
     ;;
 esac
+if [[ "$mode" != bios ]]; then
+  fw_args=(-drive "if=pflash,format=$(fw_format "$code"),readonly=on,file=${code}"
+           -drive "if=pflash,format=$(fw_format "$tmpl"),file=${vars}")
+fi
 
 # --- graphics -----------------------------------------------------------------
 # pick_rendernode: a host DRM render node QEMU can render the guest's GL on.
