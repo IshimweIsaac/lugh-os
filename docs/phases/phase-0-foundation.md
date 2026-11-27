@@ -1,6 +1,6 @@
 # Phase 0 — Foundation
 
-> Status: **Implemented** (gate passed locally 2026-11-09; CI not yet run) · Size: **S** · Specs: [system-base](../specs/system-base.md), [build-and-release](../specs/build-and-release.md) · Decisions: ADR-001, 002, 003, 009, 011, 021 · Release note: [releases/phase-0](../releases/phase-0.md)
+> Status: **Implemented** (gate passed locally 2026-11-09; CI not yet run) · Size: **S** · Specs: [system-base](../specs/system-base.md), [build-and-release](../specs/build-and-release.md) · Release note: [releases/phase-0](../releases/phase-0.md)
 
 ## Goal
 
@@ -8,8 +8,8 @@
 
 ## What shipped
 
-- Repo skeleton, `LICENSE` (GPL-3.0-or-later, pending ADR-022), CONTRIBUTING, Rust workspace with `lugh-common`, and the `ui/hello` cxx-qt smoke app (not shipped).
-- live-build config in `iso/`: trixie `main contrib non-free non-free-firmware`, backports enabled, Mozilla's repo pinned to 1000 (ADR-011), base/firmware/network/audio/storage package lists, live user `lugh`.
+- Repo skeleton, `LICENSE` (GPL-3.0-or-later), CONTRIBUTING, Rust workspace with `lugh-common`, and the `ui/hello` cxx-qt smoke app (not shipped).
+- live-build config in `iso/`: trixie `main contrib non-free non-free-firmware`, backports enabled, Mozilla's repo pinned to 1000, base/firmware/network/audio/storage package lists, live user `lugh`.
 - `branding/` and the `lugh-branding` package: os-release, issue/motd, GRUB and Plymouth themes, logo and icons.
 - apt repo scaffold (`packaging/repo/`, `scripts/repo-publish.sh`), Ed25519 signing; procedure in [signing.md](../dev/signing.md).
 - Build container (`scripts/build-env/`), Make targets (`iso`, `debs`, `repo`, `check`, `hello`, `run-*`, `test-boot*`, `clean`), QEMU scripts, and CI workflows in `.github/workflows/`.
