@@ -28,7 +28,6 @@
 // session). Assets come from the repo when run from the source tree, else from
 // the lugh-branding install paths.
 import QtQuick
-import QtQuick.Templates as T
 import Lugh.UI
 
 FocusScope {
@@ -244,46 +243,24 @@ FocusScope {
         }
 
         // ---- clock + date (the hero, as on the lock screen) ---------------------
-        Column {
+        ClockHero {
             id: clockGroup
             anchors.horizontalCenter: parent.horizontalCenter
             y: Math.round(parent.height * 0.13)
-            spacing: Theme.space4
-
-            Text {
-                id: clock
-                anchors.horizontalCenter: parent.horizontalCenter
-                property date now: new Date()
-                readonly property int px: Math.round(Math.max(80, Math.min(160, scene.height * 0.135)))
-                text: Qt.formatTime(now, "HH:mm")
-                font.family: Theme.fontUi
-                font.pixelSize: px
-                font.weight: 250
-                font.features: { "tnum": 1 }
-                font.letterSpacing: -px * 0.03
-                color: Theme.text
-                Accessible.role: Accessible.StaticText
-                Accessible.name: qsTr("Time %1").arg(text)
-                // Wakes each second, repaints only when the minute changes.
-                Timer {
-                    interval: 1000
-                    running: true
-                    repeat: true
-                    onTriggered: {
-                        const d = new Date();
-                        if (d.getMinutes() !== clock.now.getMinutes() || d.getHours() !== clock.now.getHours()) clock.now = d;
-                    }
+            property date now: new Date()
+            time: Qt.formatTime(now, "HH:mm")
+            date: Qt.formatDate(now, "dddd, d MMMM")
+            pixelSize: Math.round(Math.max(80, Math.min(160, scene.height * 0.135)))
+            // Wakes each second, repaints only when the minute changes.
+            Timer {
+                interval: 1000
+                running: true
+                repeat: true
+                onTriggered: {
+                    const d = new Date();
+                    if (d.getMinutes() !== clockGroup.now.getMinutes() || d.getHours() !== clockGroup.now.getHours())
+                        clockGroup.now = d;
                 }
-            }
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: Qt.formatDate(clock.now, "dddd, d MMMM")
-                font.family: Theme.fontUi
-                font.pixelSize: Math.round(clock.px * 0.16)
-                font.weight: 500
-                color: Theme.text
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
             }
         }
 
@@ -297,107 +274,15 @@ FocusScope {
             width: parent.width
             spacing: Theme.space12
 
-            FocusScope {
+            UserPicker {
                 id: picker
                 width: parent.width
-                height: big
                 visible: root.listMode
-                activeFocusOnTab: root.listMode && root.users.length > 1
-                Accessible.role: Accessible.List
-                Accessible.name: qsTr("Users")
-
-                readonly property int big: 88
-                readonly property int small: 48
-                readonly property int gap: Theme.space16
-                property int _moving: 0
-                readonly property bool gliding: _moving > 0
-
-                Keys.onLeftPressed: root.selectUser(root.currentIndex - 1)
-                Keys.onRightPressed: root.selectUser(root.currentIndex + 1)
-                Keys.onPressed: event => {
-                    if (event.key === Qt.Key_Home) { root.selectUser(0); event.accepted = true; }
-                    else if (event.key === Qt.Key_End) { root.selectUser(root.users.length - 1); event.accepted = true; }
-                    else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
-                        root.focusPassword(); event.accepted = true;
-                    }
-                }
-
-                // Zero-width anchor at the middle of the row: a resize moves
-                // the avatars with it instead of making them glide.
-                Item {
-                id: rowCenter
-                x: Math.round(picker.width / 2)
-                Repeater {
-                    model: root.listMode ? root.users : []
-                    delegate: Item {
-                        id: userItem
-                        required property var modelData
-                        required property int index
-                        readonly property int rel: index - root.currentIndex
-                        readonly property bool selected: rel === 0
-                        // Center of this avatar, from the middle of the row.
-                        readonly property real offset: rel === 0 ? 0
-                            : Math.sign(rel) * ((picker.big + picker.small) / 2 + picker.gap
-                                                + (Math.abs(rel) - 1) * (picker.small + picker.gap))
-
-                        width: picker.big
-                        height: picker.big
-                        x: Math.round(offset - width / 2)
-                        scale: selected ? 1 : picker.small / picker.big
-                        opacity: selected || hover.hovered ? 1 : 0.7
-                        visible: rowCenter.x + x + width > 0 && rowCenter.x + x < picker.width
-
-                        Behavior on x {
-                            enabled: root._ready && !Theme.reduceMotion
-                            SpringAnimation {
-                                spring: Theme.liquidSpring; damping: Theme.liquidDamping
-                                mass: Theme.liquidMass; epsilon: Theme.springEpsilon
-                                onRunningChanged: picker._moving += running ? 1 : -1
-                            }
-                        }
-                        Behavior on scale {
-                            enabled: root._ready && !Theme.reduceMotion
-                            SpringAnimation {
-                                spring: Theme.liquidSpring; damping: Theme.liquidDamping
-                                mass: Theme.liquidMass; epsilon: 0.0005
-                            }
-                        }
-                        Behavior on opacity { NumberAnimation { duration: Theme.dur(Theme.durMicro) } }
-
-                        Accessible.role: Accessible.RadioButton
-                        Accessible.name: modelData.realName
-                        Accessible.checkable: true
-                        Accessible.checked: selected
-
-                        Avatar {
-                            id: av
-                            anchors.fill: parent
-                            size: picker.big
-                            source: userItem.modelData.avatar
-                            name: userItem.modelData.realName
-                        }
-                        // Keyboard focus ring on the selected user.
-                        Rectangle {
-                            anchors.centerIn: parent
-                            width: parent.width + 2 * (Theme.focusRingOffset + Theme.focusRingWidth) + 4
-                            height: width
-                            radius: width / 2
-                            color: "transparent"
-                            border.width: Theme.focusRingWidth
-                            border.color: Theme.focusRing
-                            visible: userItem.selected && picker.activeFocus
-                        }
-                        HoverHandler { id: hover; cursorShape: userItem.selected ? Qt.ArrowCursor : Qt.PointingHandCursor }
-                        TapHandler {
-                            onTapped: { root.selectUser(userItem.index); root.focusPassword(); }
-                        }
-                        Tooltip {
-                            text: userItem.modelData.realName
-                            visible: hover.hovered && !userItem.selected
-                        }
-                    }
-                }
-                }
+                users: root.listMode ? root.users : []
+                currentIndex: root.currentIndex
+                ready: root._ready
+                onSelectRequested: index => root.selectUser(index)
+                onDone: root.focusPassword()
             }
 
             Text {
@@ -468,180 +353,26 @@ FocusScope {
             }
         }
 
-        // ---- bottom left: this computer ---------------------------------------------
-        Island {
+        // ---- bottom corners ------------------------------------------------------------
+        HostIsland {
             anchors.left: parent.left
             anchors.bottom: parent.bottom
             anchors.margins: Theme.space16
-            interactive: false
-            animateWidth: false
-            text: root.backend.hostName
-
-            Image {
-                anchors.verticalCenter: parent.verticalCenter
-                source: root._logoDir + (Theme.dark ? "lugh-lockup-dark.svg" : "lugh-lockup.svg")
-                height: 16
-                width: Math.round(height * 378.18 / 136)
-                sourceSize: Qt.size(Math.ceil(width * Screen.devicePixelRatio), Math.ceil(height * Screen.devicePixelRatio))
-                smooth: true
-                Accessible.role: Accessible.Graphic
-                Accessible.name: "Lugh"
-            }
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: hostText.visible
-                width: 1; height: 14
-                color: Theme.glassBorder
-            }
-            Text {
-                id: hostText
-                anchors.verticalCenter: parent.verticalCenter
-                visible: text !== ""
-                width: Math.min(implicitWidth, Math.max(80, Math.min(240, scene.width * 0.2)))
-                elide: Text.ElideRight
-                text: root.backend.hostName
-                font: Theme.typeLabel
-                color: Theme.textMuted
-                Accessible.role: Accessible.StaticText
-                Accessible.name: qsTr("Computer name: %1").arg(text)
-            }
+            hostName: root.backend.hostName
+            logoDir: root._logoDir
+            maxTextWidth: Math.max(80, Math.min(240, scene.width * 0.2))
         }
-
-        // ---- bottom right: session, keyboard + accessibility, power ----------------
-        Row {
+        GreeterControls {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: Theme.space16
-            spacing: Theme.space8
-
-            Island {
-                id: sessionIsland
-                visible: root.sessions.length > 1
-                animateWidth: false
-                focusPolicy: Qt.TabFocus
-                active: sessionMenu.visible
-                text: qsTr("Session: %1. Change session").arg(root.currentSession ? root.currentSession.name : "")
-                onClicked: sessionMenu.open()
-
-                Icon {
-                    anchors.verticalCenter: parent.verticalCenter
-                    name: "monitor"
-                    size: 16
-                    color: Theme.text
-                }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(implicitWidth, 160)
-                    elide: Text.ElideRight
-                    text: root.currentSession ? root.currentSession.name : ""
-                    font: Theme.typeLabel
-                    color: Theme.text
-                    Accessible.ignored: true
-                }
-                Menu {
-                    id: sessionMenu
-                    x: -sessionIsland.leftPadding
-                    y: -height - Theme.space8 - 2
-                    transformOrigin: T.Popup.BottomLeft
-                    onClosed: root.focusPassword()
-                    Repeater {
-                        model: root.sessions
-                        delegate: MenuItem {
-                            required property var modelData
-                            required property int index
-                            text: modelData.name
-                            checkable: true
-                            checked: index === root.sessionIndex
-                            onTriggered: root.sessionIndex = index
-                        }
-                    }
-                }
-                Tooltip {
-                    text: qsTr("Session")
-                    visible: (sessionIsland.hovered || sessionIsland.visualFocus) && !sessionMenu.visible
-                }
-            }
-
-            Island {
-                interactive: false
-                animateWidth: false
-                padding: Theme.space2
-                spacing: 0
-                text: qsTr("Keyboard and accessibility")
-
-                LabelButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: (root.backend.layouts || []).length > 1
-                    text: String(root.backend.layout).toUpperCase()
-                    tooltip: qsTr("Keyboard layout %1. Switch layout").arg(text)
-                    onClicked: { root.backend.nextLayout(); root.focusPassword(); }
-                }
-                IconButton {
-                    id: a11yButton
-                    anchors.verticalCenter: parent.verticalCenter
-                    iconName: "person-standing"
-                    iconSize: 16
-                    tooltip: qsTr("Accessibility")
-                    focusPolicy: Qt.TabFocus
-                    checked: a11yMenu.visible
-                    onClicked: a11yMenu.open()
-
-                    Menu {
-                        id: a11yMenu
-                        x: a11yButton.width - width
-                        y: -height - Theme.space8 - 2
-                        transformOrigin: T.Popup.BottomRight
-                        MenuItem {
-                            text: qsTr("Screen reader"); checkable: true
-                            checked: root.backend.screenReader
-                            onTriggered: root.backend.screenReader = !root.backend.screenReader
-                        }
-                        MenuItem {
-                            text: qsTr("On-screen keyboard"); checkable: true
-                            checked: root.backend.onScreenKeyboard
-                            onTriggered: root.backend.onScreenKeyboard = !root.backend.onScreenKeyboard
-                        }
-                        MenuItem {
-                            text: qsTr("Large text"); checkable: true
-                            checked: root.backend.largeText
-                            onTriggered: root.backend.largeText = !root.backend.largeText
-                        }
-                        MenuItem {
-                            text: qsTr("High contrast"); checkable: true
-                            checked: root.backend.highContrast
-                            onTriggered: root.backend.highContrast = !root.backend.highContrast
-                        }
-                    }
-                }
-            }
-
-            Island {
-                interactive: false
-                animateWidth: false
-                padding: Theme.space2
-                spacing: 0
-                visible: root.backend.canReboot || root.backend.canPowerOff
-                text: qsTr("Power")
-
-                IconButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: root.backend.canReboot
-                    iconName: "rotate-ccw"
-                    iconSize: 16
-                    tooltip: qsTr("Restart")
-                    focusPolicy: Qt.TabFocus
-                    onClicked: confirm.ask("reboot")
-                }
-                IconButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: root.backend.canPowerOff
-                    iconName: "power"
-                    iconSize: 16
-                    tooltip: qsTr("Shut down")
-                    focusPolicy: Qt.TabFocus
-                    onClicked: confirm.ask("poweroff")
-                }
-            }
+            backend: root.backend
+            sessions: root.sessions
+            sessionIndex: root.sessionIndex
+            currentSession: root.currentSession
+            onSessionChosen: index => root.sessionIndex = index
+            onPowerRequested: action => confirm.ask(action)
+            onDismissed: root.focusPassword()
         }
     }
 
@@ -654,38 +385,5 @@ FocusScope {
         primaryText: action === "reboot" ? qsTr("Restart") : qsTr("Shut down")
         onAccepted: action === "reboot" ? root.backend.reboot() : root.backend.powerOff()
         onClosed: root.focusPassword()
-    }
-
-    // Short text button inside an island (the keyboard layout).
-    component LabelButton: T.Button {
-        id: lb
-        property string tooltip
-        implicitWidth: Math.max(Theme.hitTarget, lbText.implicitWidth + Theme.space8 * 2)
-        implicitHeight: Theme.hitTarget
-        padding: 0
-        focusPolicy: Qt.TabFocus
-        hoverEnabled: true
-        Accessible.role: Accessible.Button
-        Accessible.name: tooltip
-
-        background: Rectangle {
-            radius: height / 2
-            color: lb.down ? Theme.pressedOverlay : lb.hovered ? Theme.hoverOverlay : "transparent"
-            Behavior on color { ColorAnimation { duration: Theme.durMicro } }
-            FocusRing { show: lb.visualFocus }
-        }
-        contentItem: Item {
-            Text {
-                id: lbText
-                anchors.centerIn: parent
-                text: lb.text
-                font: Theme.typeLabel
-                color: Theme.text
-            }
-        }
-        Tooltip {
-            text: lb.tooltip
-            visible: lb.hovered || lb.visualFocus
-        }
     }
 }
