@@ -194,127 +194,19 @@ Item {
     }
     onTrimmedChanged: { reset(); _latch(); }
 
-    component Caption: Text {
-        font.family: Theme.fontUi
-        font.pixelSize: 11
-        font.weight: Font.DemiBold
-        font.capitalization: Font.AllUppercase
-        font.letterSpacing: 0.7
-        color: Theme.textMuted
-    }
-
-    component Hint: Row {
-        property alias keys: rep.model
-        property alias label: lbl.text
-        spacing: Theme.space4
-        Repeater {
-            id: rep
-            delegate: Keycap {
-                required property string modelData
-                text: modelData
-            }
-        }
-        Text {
-            id: lbl
-            leftPadding: Theme.space2
-            anchors.verticalCenter: parent.verticalCenter
-            font: Theme.typeCaption
-            color: Theme.textMuted
-        }
-    }
-
-    component Snappy: SpringAnimation {
-        spring: Theme.snappySpring; damping: Theme.snappyDamping
-        mass: Theme.snappyMass; epsilon: Theme.springEpsilon
-    }
-
     // ---- empty query: recent apps + hints -----------------------------------
-    Item {
+    RecentView {
         id: emptyView
-        readonly property bool hasRecent: body.recentCount > 0
         width: parent.width
-        implicitHeight: footer.y + footer.height
+        recent: body.recent
+        recentCount: body.recentCount
+        recentIndex: body.recentIndex
+        tileGlide: body._tileGlide
+        inset: body.inset
         opacity: body.view === "empty" ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Theme.durMicro } }
-
-        Caption {
-            id: recentHeader
-            x: Theme.space16
-            height: 24
-            verticalAlignment: Text.AlignBottom
-            bottomPadding: Theme.space2
-            text: qsTr("Recent")
-            visible: emptyView.hasRecent
-        }
-
-        Item {
-            id: tiles
-            readonly property int tileWidth: Math.floor((parent.width - 2 * x) / Math.max(5, body.recentCount))
-            x: body.inset
-            y: emptyView.hasRecent ? 24 + Theme.space4 : 0
-            width: parent.width - 2 * x
-            height: emptyView.hasRecent ? 78 : 0
-            visible: emptyView.hasRecent
-            Accessible.role: Accessible.List
-            Accessible.name: qsTr("Recent apps")
-
-            // Keyboard-current tile: the same pill, gliding sideways.
-            Rectangle {
-                visible: body.recentIndex >= 0
-                x: Math.max(0, body.recentIndex) * tiles.tileWidth + 1
-                width: tiles.tileWidth - 2
-                height: parent.height
-                radius: Theme.radiusLg
-                color: Theme.selectedBg
-                border.width: 1
-                border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
-                Behavior on x { enabled: body._tileGlide && !Theme.reduceMotion; Snappy {} }
-            }
-
-            Row {
-                Repeater {
-                    model: body.recent
-                    delegate: RecentTile {
-                        visible: index < 6
-                        width: tiles.tileWidth
-                        height: tiles.height
-                        current: index === body.recentIndex
-                        onClicked: idx => body.activateRecent(body.recent.get(idx).appId)
-                    }
-                }
-            }
-        }
-
-        // The keys, once.
-        Item {
-            id: footer
-            y: tiles.y + tiles.height + (emptyView.hasRecent ? Theme.space8 : 0)
-            width: parent.width
-            height: 36
-
-            Rectangle {
-                visible: emptyView.hasRecent
-                x: Theme.space16
-                width: parent.width - 2 * x
-                height: 1
-                color: Theme.glassBorder
-            }
-            Row {
-                x: Theme.space16
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: Theme.space16
-
-                Hint { keys: ["↑", "↓"]; label: qsTr("move") }
-                Hint { keys: ["↵"]; label: qsTr("open") }
-            }
-            Hint {
-                anchors.right: parent.right
-                anchors.rightMargin: Theme.space16
-                anchors.verticalCenter: parent.verticalCenter
-                keys: ["esc"]; label: qsTr("close")
-            }
-        }
+        onActivateRecent: appId => body.activateRecent(appId)
     }
 
     // ---- results -------------------------------------------------------------
@@ -417,51 +309,12 @@ Item {
     }
 
     // ---- no results ----------------------------------------------------------
-    Column {
+    NoResults {
         id: noResults
         width: parent.width
-        topPadding: Theme.space20
-        bottomPadding: Theme.space20
-        spacing: Theme.space2
+        query: body._noneQuery
         opacity: body.view === "none" ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Theme.durMicro } }
-        Accessible.role: Accessible.StaticText
-        Accessible.name: noTitle.text + ". " + noBody.text
-
-        Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: 32
-            height: 32
-            radius: 16
-            color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.07)
-            Icon {
-                anchors.centerIn: parent
-                name: "search-x"
-                size: 16
-                color: Theme.textMuted
-            }
-        }
-        Item { width: 1; height: Theme.space8 }
-        Text {
-            id: noTitle
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(implicitWidth, parent.width - 2 * Theme.space32)
-            horizontalAlignment: Text.AlignHCenter
-            text: qsTr("No results for “%1”").arg(body._noneQuery)
-            font: Theme.typeBodyStrong
-            color: Theme.text
-            elide: Text.ElideMiddle
-        }
-        Text {
-            id: noBody
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(implicitWidth, parent.width - 2 * Theme.space32)
-            horizontalAlignment: Text.AlignHCenter
-            text: qsTr("Check the spelling, or try an app’s generic name, like “browser”.")
-            font: Theme.typeCaption
-            color: Theme.textMuted
-            wrapMode: Text.Wrap
-        }
     }
 }
