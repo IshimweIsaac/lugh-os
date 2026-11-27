@@ -10,7 +10,7 @@
 //! `idle`; `idleInhibited` is true exactly while it is held. When logind
 //! refuses, `idleInhibited` stays false and `lastError` says why.
 //!
-//! The lock (ADR-029) is decided by the pure state machine in
+//! The lock is decided by the pure state machine in
 //! [`lock`]; this module only carries out its effects:
 //!
 //! - the flag file `$XDG_RUNTIME_DIR/lugh/locked` (0600, directory 0700)
