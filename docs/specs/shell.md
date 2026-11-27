@@ -1,12 +1,12 @@
 # Lugh Shell — Spec
 
-> Status: **Draft** (Lugh mode partly implemented in Phase 1, see [release note](../releases/phase-1.md)) · Owner phases: **1** (Hyprland, Lugh mode), **2** (Classic + Focus, best effort), **5** (complete on lugh-compositor) · Related ADRs: ADR-004, ADR-006, ADR-010, ADR-012, ADR-014, ADR-015, ADR-020, ADR-021, ADR-026, ADR-027, ADR-028, ADR-029
+> Status: **Draft** (Lugh mode partly implemented in Phase 1, see [release note](../releases/phase-1.md)) · Owner phases: **1** (Hyprland, Lugh mode), **2** (Classic + Focus, best effort), **5** (complete on lugh-compositor)
 
 ## Purpose
 
-Everything on the desktop that isn't an app window: panel, launcher, quick panel, notifications, OSDs, overview, Customize, tray, polkit dialog, Alt+Tab, lock screen and greeter. One QML process (`lugh-shell`) renders it in the modes of [DESIGN-SYSTEM](../DESIGN-SYSTEM.md) §8. Lugh mode follows [design/lugh-mode.md](../design/lugh-mode.md) (ADR-028).
+Everything on the desktop that isn't an app window: panel, launcher, quick panel, notifications, OSDs, overview, Customize, tray, polkit dialog, Alt+Tab, lock screen and greeter. One QML process (`lugh-shell`) renders it in the modes of [DESIGN-SYSTEM](../DESIGN-SYSTEM.md) §8. Lugh mode follows [design/lugh-mode.md](../design/lugh-mode.md).
 
-Code: QML in `ui/shell/qml/Lugh/Shell/` (one directory per surface), the cxx-qt host in `ui/shell/src/`, all system services in `crates/lugh-shell-core` (Qt-free). QML and core talk through the JSON bridge in [shell-bridge.md](shell-bridge.md) (ADR-027). Hyprland config (Lua, ADR-026) lives in `ui/shell/hypr/`; session units in `ui/shell/session/`. How to run and preview: [ui/shell/README.md](../../ui/shell/README.md).
+Code: QML in `ui/shell/qml/Lugh/Shell/` (one directory per surface), the cxx-qt host in `ui/shell/src/`, all system services in `crates/lugh-shell-core` (Qt-free). QML and core talk through the JSON bridge in [shell-bridge.md](shell-bridge.md). Hyprland config (Lua) lives in `ui/shell/hypr/`; session units in `ui/shell/session/`. How to run and preview: [ui/shell/README.md](../../ui/shell/README.md).
 
 ## Requirements
 
@@ -16,9 +16,9 @@ Code: QML in `ui/shell/qml/Lugh/Shell/` (one directory per surface), the cxx-qt 
 - **FR-3** Launcher search covers apps, Windows-name aliases, settings, open windows, files, calculator/units, `>` commands, and Store (§Launcher).
 - **FR-4** Implements `org.freedesktop.Notifications` 1.2 and StatusNotifierItem (watcher + host).
 - **FR-5** Provides the session's polkit authentication agent.
-- **FR-6** Lock screen survives a shell crash: the session comes back locked (ADR-029; `ext-session-lock-v1` later).
-- **FR-7** The greeter (`lugh-greeter`) authenticates through greetd and starts the Lugh session (ADR-014).
-- **FR-8** Runs on Hyprland (Phases 1–4) through a compositor adapter, and on lugh-compositor (Phase 5+) through `lugh-shell-v1` (ADR-012).
+- **FR-6** Lock screen survives a shell crash: the session comes back locked (`ext-session-lock-v1` later).
+- **FR-7** The greeter (`lugh-greeter`) authenticates through greetd and starts the Lugh session.
+- **FR-8** Runs on Hyprland (Phases 1–4) through a compositor adapter, and on lugh-compositor (Phase 5+) through `lugh-shell-v1`.
 - **FR-9** Every shell action is reachable over D-Bus (`space.lugh.Shell1`), so keybinds, scripts and apps can trigger it.
 - **FR-10** All shortcuts are configurable in `desktop.toml`; each mode ships a preset.
 
@@ -88,7 +88,7 @@ Keys: ↑/↓ select, Enter open, Ctrl+Enter location/details, Tab cycles groups
 - Lock screen shows the count only.
 
 ### OSDs
-Volume, brightness, mic mute, caps lock, keyboard layout, mode switch, airplane mode. In Lugh mode the center island doubles as the OSD (ADR-028). Announced to screen readers. Media keys reach it through `ShowOSD`.
+Volume, brightness, mic mute, caps lock, keyboard layout, mode switch, airplane mode. In Lugh mode the center island doubles as the OSD. Announced to screen readers. Media keys reach it through `ShowOSD`.
 
 ### Polkit agent
 `org.freedesktop.PolicyKit1.AuthenticationAgent`. Shows the requesting app's icon and name, the action, and for `space.lugh.*` actions a plain-language detail ("Lugh Tasks wants to edit *nginx.service*"). Password focused; fingerprint if enrolled. The requester comes from the polkit subject, so prompts can't be spoofed.
@@ -101,7 +101,7 @@ Volume, brightness, mic mute, caps lock, keyboard layout, mode switch, airplane 
 ### Lock screen
 - Triggered by Super+L, logind `Lock`, idle timeout and before suspend (idle and suspend lock are not implemented yet).
 - Shows blurred wallpaper, clock, date, battery, notification count and the password field; authenticates through PAM.
-- Phase 1 (ADR-029): an overlay-layer surface with exclusive keyboard on every output. The locked state is persisted in `$XDG_RUNTIME_DIR/lugh/locked`, so a restarted shell shows the lock first. Alt+Tab, overview and shortcuts are off while locked; no notification content or private-browsing artwork.
+- Phase 1: an overlay-layer surface with exclusive keyboard on every output. The locked state is persisted in `$XDG_RUNTIME_DIR/lugh/locked`, so a restarted shell shows the lock first. Alt+Tab, overview and shortcuts are off while locked; no notification content or private-browsing artwork.
 
 ### Greeter (`lugh-greeter`)
 - Runs under greetd inside `cage` (Phases 1–4), later `lugh-compositor --greeter`. QML in `ui/greeter/`, greetd IPC and user/session discovery in `crates/lugh-greetd`.
