@@ -1,10 +1,10 @@
 # Installer — Spec
 
-> Status: **Draft** (not started; `installer/` is a placeholder) · Owner phases: **1** (Calamares + profiles), **3** (Lughfile restore), **6** (unattended preset for Windows Setup) · Related ADRs: ADR-008, ADR-009, ADR-010, ADR-011, ADR-013, ADR-014, ADR-018
+> Status: **Draft** (not started; `installer/` is a placeholder) · Owner phases: **1** (Calamares + profiles), **3** (Lughfile restore), **6** (unattended preset for Windows Setup)
 
 ## Purpose
 
-Calamares (ADR-008) with Lugh branding, QML pages and custom modules, run from the live ISO. Three ways in:
+Calamares with Lugh branding, QML pages and custom modules, run from the live ISO. Three ways in:
 
 1. **Express:** a handful of screens for most people.
 2. **Advanced:** manual partitioning, encryption, filesystem, drivers, Lughfile restore.
@@ -41,7 +41,7 @@ Calamares (ADR-008) with Lugh branding, QML pages and custom modules, run from t
 ## Module sequence
 
 - **show:** welcome (language, Try vs Install, requirements) → locale (GeoIP only if allowed) → keyboard → `lughprofiles` → partition → users → `lughadvanced` (Advanced only: Lughfile URL, kernel, filesystem, IDE) → summary.
-- **exec:** partition, mount, unpackfs, machineid, fstab, locale, keyboard, localecfg, luksbootkeyfile, users, displaymanager (greetd + lugh-greeter, ADR-014), networkcfg, hwclock, `lughbtrfs` (subvolumes, snapper, grub-btrfs), packages (remove live-only, add profile packages), `lughdrivers`, `lughlughfile`, services-systemd, initramfscfg, initramfs, bootloader (GRUB via shim, os-prober on), grubcfg, `lughfirstboot`, umount.
+- **exec:** partition, mount, unpackfs, machineid, fstab, locale, keyboard, localecfg, luksbootkeyfile, users, displaymanager (greetd + lugh-greeter), networkcfg, hwclock, `lughbtrfs` (subvolumes, snapper, grub-btrfs), packages (remove live-only, add profile packages), `lughdrivers`, `lughlughfile`, services-systemd, initramfscfg, initramfs, bootloader (GRUB via shim, os-prober on), grubcfg, `lughfirstboot`, umount.
 - **show:** finished ("Restart now", plus MOK instructions if queued).
 
 Custom modules are Python jobs and QML view modules named `lugh*`; they share state through GlobalStorage keys prefixed `lugh.` (`lugh.profile`, `lugh.extras`, `lugh.lughfileUrl`, `lugh.nvidia`).
@@ -96,7 +96,7 @@ The `lughpreset` module checks before any write:
 
 ## First boot
 
-`lughfirstboot` enables Welcome for the new user (theme, desktop mode, Lughfile sync, featured apps incl. the office suggestion per ADR-013, Bridge intro). Live-only packages (`calamares`, `live-boot`, `live-config`, live session bits) are removed.
+`lughfirstboot` enables Welcome for the new user (theme, desktop mode, Lughfile sync, featured apps incl. the office suggestion, Bridge intro). Live-only packages (`calamares`, `live-boot`, `live-config`, live session bits) are removed.
 
 ## UX
 
