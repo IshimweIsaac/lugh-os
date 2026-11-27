@@ -1,8 +1,10 @@
 # Shell bridge — spec
 
-> Status: **Accepted** (ADR-027) · Code: `crates/lugh-shell-core/src/services/`, `ui/shell/qml/Lugh/Shell/Services.qml`, `ui/shell/src/` (cxx-qt host), `crates/lugh-shell-devd/` (dev server)
+> Status: **Implemented** (ADR-027) · Code: `lugh_shell_core::services`, `ui/shell/qml/Lugh/Shell/Services.qml`, `ui/shell/src/` (cxx-qt host), `crates/lugh-shell-devd/` (dev server)
 
-How the QML shell talks to the system. One small JSON protocol carries every service, so the Rust side stays Qt-free and testable, the QML side stays identical on the mock and on the real backend, and a new service costs one Rust module plus one QML object.
+Not to be confused with [bridge.md](bridge.md) (Windows apps).
+
+How the QML shell talks to the system: one JSON protocol carries every service. The Rust side stays Qt-free and testable, QML is identical on mock and real backends, and a new service is one Rust module plus one QML object.
 
 ## Shape
 
@@ -46,7 +48,7 @@ Rules:
 
 ## Service contract (names, properties, roles, functions)
 
-The single source of truth is `Services.qml`: every property, role, function and signal declared there is implemented by the matching `services::<name>` module. Additions go into `Services.qml` first (mock + comment), then into Rust.
+The single source of truth is `Services.qml` together with the per-service objects it declares in `backend/*Service.qml`: every property, role, function and signal declared there is implemented by the matching `services::<name>` module. Additions go into `Services.qml` first (mock + comment), then into Rust.
 
 Signals emitted by the core: `session.unlocked()`, `apps.launchFailed(appId, message)`, `notifications.actionInvoked(nid, key)`, `osd.requested(kind, value)`, and the `shell.*` functions (`showLauncher(query)`, `toggleControlCenter()`, `toggleNotificationCenter()`, `toggleLughMenu()`, `closeAll()`), which relay `space.lugh.Shell1` D-Bus calls from the compositor's key binds.
 
