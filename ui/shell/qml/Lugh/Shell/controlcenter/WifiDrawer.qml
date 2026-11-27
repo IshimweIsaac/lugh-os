@@ -32,6 +32,18 @@ Drawer {
         cc.wifiAttemptSsid = ssid;
         net.connectTo(ssid, password);
     }
+    // The attempt succeeded: forget it and fold its row.
+    Connections {
+        target: drawer.net
+        function onConnectingSsidChanged() {
+            const n = drawer.net, cc = drawer.cc;
+            if (n.connectingSsid !== "" || n.lastError !== "" || cc.wifiAttemptSsid === "") return;
+            if (n.connected && n.ssid === cc.wifiAttemptSsid) {
+                if (cc.wifiExpandedSsid === cc.wifiAttemptSsid) cc.wifiExpandedSsid = "";
+                cc.wifiAttemptSsid = "";
+            }
+        }
+    }
 
     Loader {
         id: loader
