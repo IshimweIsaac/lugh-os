@@ -1,12 +1,12 @@
 // One dock tile (docs/design/lugh-mode.md §3): app icon, ember (running
 // indicator), attention ring, focus ring, press squish, launch hop. Used by
-// Dock for apps and for the Trash. Purely visual plus pointer input; the Dock
+// the Panel for apps and for the Trash. Purely visual plus pointer input; the Panel
 // owns keyboard navigation, the hover label and the context menu.
 //
 // Geometry: the tile is a fixed slot: `iconSize` wide (plus a divider slot on
 // the left when `leadingDivider`) and `topRoom + padding + iconSize +
 // bottomPadding` tall, where `topRoom` is clear space above the pill for the
-// magnified icon. Magnify never changes the slot: the Dock hands the tile a
+// magnified icon. Magnify never changes the slot: the Panel hands the tile a
 // scale (`mag`) and a horizontal displacement (`shift`, `dividerShift`) and
 // only the artwork moves, so the pointer hit areas stay put.
 //
@@ -39,7 +39,7 @@ Item {
     property bool launching: false
     property bool attention: false
 
-    // Hover from the pointer or forced by the Dock (debug).
+    // Hover from the pointer or forced by the Panel (debug).
     property bool forceHover: false
     property string accessibleName: label
 
