@@ -1,6 +1,6 @@
 #!/bin/sh
 # launch.sh: start an app from a compositor keybind in its own systemd user
-# scope, named like the shell's launcher does (ADR-015):
+# scope, named like the shell's launcher does:
 #   app-lugh-<appid>-<random>.scope   in app.slice
 #
 # Usage: launch.sh <appid> <command> [args...]
