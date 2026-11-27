@@ -3,7 +3,7 @@
 ## Before you start
 
 - Plans and specs are indexed in [docs/README.md](docs/README.md). A change that alters behaviour described in a spec updates that spec in the same PR.
-- A new major decision (a dependency, a protocol, a default) gets a new ADR in [DECISIONS.md](docs/DECISIONS.md). Specs link to ADRs instead of repeating the reasoning.
+- A new major decision (a dependency, a protocol, a default) gets a new ADR in [DECISIONS.md](docs/DECISIONS.md). Other docs state the decision without citing it; the reasoning lives only there.
 - Set up your machine with [docs/dev/setup.md](docs/dev/setup.md). `make help` lists every target.
 
 ## Pull requests
