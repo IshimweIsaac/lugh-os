@@ -1,6 +1,6 @@
 # Phase 6 — Windows Setup (`LughSetup.exe`)
 
-> Status: **Draft** · Size: **L** · Depends on: Phase 1 (installer), Phase 3 (stable ISO, Lughfile restore); R&D may start earlier · Specs: [windows-setup](../specs/windows-setup.md), [installer](../specs/installer.md), [system-base](../specs/system-base.md) · Decisions: ADR-006, 008, 009
+> Status: **Draft** · Size: **L** · Depends on: Phase 1 (installer), Phase 3 (stable ISO, Lughfile restore); R&D may start earlier · Specs: [windows-setup](../specs/windows-setup.md), [installer](../specs/installer.md), [system-base](../specs/system-base.md)
 
 ## Goal
 
@@ -8,7 +8,7 @@ A Windows user runs `LughSetup.exe`, clicks **Install Lugh**, picks how much spa
 
 ## Scope
 
-**In:** a signed Windows app (Rust + QML, ADR-006) for Windows 10 22H2 and 11 on x64; pre-flight checks; verified download or local ISO; shrink C:, temporary installer partition, boot files in `\EFI\lugh\`, one-time boot entry; unattended Calamares preset; first-boot cleanup; **Remove Lugh** from Windows; Advanced mode; no telemetry from Setup, ever.
+**In:** a signed Windows app (Rust + QML) for Windows 10 22H2 and 11 on x64; pre-flight checks; verified download or local ISO; shrink C:, temporary installer partition, boot files in `\EFI\lugh\`, one-time boot entry; unattended Calamares preset; first-boot cleanup; **Remove Lugh** from Windows; Advanced mode; no telemetry from Setup, ever.
 
 **Out:** legacy BIOS/MBR (refused, USB route offered); ARM64; automatic install to a second disk (Advanced only); migrating Windows files and settings.
 
