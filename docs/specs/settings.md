@@ -1,6 +1,6 @@
 # Lugh Settings — Spec
 
-> Status: **Draft** · Owner phase: **2** (mode switching completed in Phase 5) · Related ADRs: ADR-006, ADR-007, ADR-010, ADR-018, ADR-020, ADR-021
+> Status: **Draft** · Owner phase: **2** (mode switching completed in Phase 5)
 
 ## Purpose
 
@@ -15,7 +15,7 @@ One app to configure everything, laid out the way Windows and macOS users expect
 | ID | Requirement |
 |---|---|
 | FR-1 | The pages in §Pages, each with a stable ID for deep links (`lugh-settings appearance`, `lugh-settings://network/wifi`). |
-| FR-2 | **Appearance:** Light (default, ADR-010) / Dark / Auto; six accent presets (DESIGN-SYSTEM §2.3); wallpaper (bundled, folder, slideshow); **desktop mode Lugh / Classic / Focus**; icon theme, cursor, fonts, window-button side, transparency. |
+| FR-2 | **Appearance:** Light (default) / Dark / Auto; six accent presets (DESIGN-SYSTEM §2.3); wallpaper (bundled, folder, slideshow); **desktop mode Lugh / Classic / Focus**; icon theme, cursor, fonts, window-button side, transparency. |
 | FR-3 | Changes apply live with no logout, including the mode switch (≤ 300 ms). |
 | FR-4 | Search across pages, labels, keywords and Windows terms ("Control Panel", "taskbar", "default programs", "Wi-Fi password"). |
 | FR-5 | Every setting readable and writable over D-Bus and `lugh settings get/set/list/reset`. |
