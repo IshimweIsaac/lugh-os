@@ -1,4 +1,4 @@
-// Lock screen in the liquid language (docs/design/lugh-mode.md, ADR-029): the
+// Lock screen in the liquid language (docs/design/lugh-mode.md): the
 // blurred wallpaper, the clock as the hero, the password field in a floating
 // glass capsule, and small glass capsules in the bottom corners. The frame
 // anchors it to the whole screen (every screen) and maps it while `shown`.
