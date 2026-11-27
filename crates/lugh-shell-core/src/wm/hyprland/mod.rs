@@ -1,4 +1,4 @@
-//! Hyprland IPC adapter (Phases 1–4, ADR-012).
+//! Hyprland IPC adapter (Phases 1–4).
 //!
 //! Hyprland exposes two Unix sockets in
 //! `$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/` (before 0.40:
@@ -11,7 +11,7 @@
 //!
 //! # Dispatch syntax (Hyprland 0.55 and the Lua config)
 //!
-//! With the Lua config manager (Lugh's, ADR-026) Hyprland evaluates
+//! With the Lua config manager (Lugh's) Hyprland evaluates
 //! `dispatch X` as the Lua chunk `return hl.dispatch(X)` (`dispatchRequest`
 //! in `src/debug/HyprCtl.cpp`, v0.55.0), so `X` must be a dispatcher
 //! expression such as `hl.dsp.focus({ workspace = 2 })`. A hyprlang string
