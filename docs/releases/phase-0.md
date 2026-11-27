@@ -65,25 +65,15 @@ Other checks:
 
 ## Fixes made at the Phase 0 gate
 
-1. **`lb installer` failed with `cp: cannot stat 'cache/bootstrap'`.**
-   - Cause: live-build 20250505 needs a bootstrap stage cache, even without debian-installer.
-   - Fix: `iso/auto/config` now uses `--cache-stages bootstrap`, and `scripts/build-iso.sh` deletes the root-owned `cache/bootstrap` in the container, before the build and on exit, so the host `iso/cache/` only ever holds .debs.
-2. **`lb installer` failed with "packages.mozilla.org … is not signed".**
-   - Cause: live-build writes `*.list.binary` into the bare bootstrap chroot it uses for the installer, where `/etc/apt/keyrings/packages.mozilla.org.asc` doesn't exist.
-   - Fix: removed `iso/config/archives/mozilla.list.binary`. The image's signed-by source now ships as `iso/config/includes.chroot/etc/apt/sources.list.d/mozilla.sources` (deb822). `iso/README.md` is updated.
-3. **The live image's `/etc/os-release` said Debian 13.**
-   - Cause: live-build's bootstrap snapshots Debian's file into a regular `/etc/os-release`, so the diversion of `/usr/lib/os-release` never reached it.
-   - Fix: hook `0100-lugh-branding` rebuilds it from Lugh's file and keeps live-build's `IMAGE_ID`/`BUILD_ID`.
-4. **No Plymouth splash.**
-   - Cause: with `console=ttyS0` on the command line, Plymouth falls back to text mode.
-   - Fix: added `plymouth.ignore-serial-consoles` to the live boot options.
-5. **"error: prohibited by secure boot policy" ×3 under Secure Boot.**
-   - Cause: signed GRUB refuses unsigned `.pf2` fonts.
-   - Fix: `theme.cfg` skips `loadfont` when `lockdown=y`, and the theme falls back to Unifont.
+1. `lb installer` needs a bootstrap stage cache: `iso/auto/config` uses `--cache-stages bootstrap`; `scripts/build-iso.sh` removes the root-owned `cache/bootstrap` before and after the build.
+2. `*.list.binary` broke the installer stage (no Mozilla keyring there): the Mozilla source ships as a deb822 file under `iso/config/includes.chroot/etc/apt/sources.list.d/`.
+3. The live image's `/etc/os-release` said Debian: the `0100-lugh-branding` hook rebuilds it from Lugh's file.
+4. No Plymouth splash with `console=ttyS0`: added `plymouth.ignore-serial-consoles`.
+5. Signed GRUB refuses unsigned `.pf2` fonts under Secure Boot: `theme.cfg` skips `loadfont` when `lockdown=y` (Unifont fallback).
 
 ## Known issues and follow-ups
 
-- **GRUB theme without Inter under Secure Boot.** Debian's signed GRUB won't load external font files, so on SB machines the menu is in Unifont; this also affects installed systems. Options: accept it, or ship a GRUB build with the fonts in its signed memdisk (needs our own signing; see ADR-001/002). Owner: branding (w5) and the lead.
+- **GRUB theme without Inter under Secure Boot.** Debian's signed GRUB won't load external font files, so on SB machines the menu is in Unifont; this also affects installed systems. Options: accept it, or ship a GRUB build with the fonts in its signed memdisk (needs our own signing; see ADR-001/002).
 - **No Plymouth splash in BIOS mode (QEMU std-vga).** The ISOLINUX splash stays on screen until the text console appears. This was not investigated, and real BIOS hardware is untested.
 - **Large initrd (134 MB).** The kernel and initrd load takes about 5 s in GRUB (a black screen after the menu). Trimming the firmware in the initramfs (e.g. `MODULES=dep`, or dropping non-boot firmware) would cut boot time. Phase 1 performance work.
 - **Secure Boot is verified only in QEMU with OVMF's Microsoft keys**, not on real hardware (part of the manual checklist).
