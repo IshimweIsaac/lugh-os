@@ -19,7 +19,7 @@ local function bind(keys, action, desc, opts)
     return hl.bind(keys, action, opts)
 end
 
--- Launch an app in its own systemd scope (ADR-015), resolving lugh.apps at
+-- Launch an app in its own systemd scope, resolving lugh.apps at
 -- press time so user.lua overrides apply.
 local function app(key, fallback)
     return function()
