@@ -1,10 +1,10 @@
 # Phase 5 — Own compositor (`lugh-compositor`)
 
-> Status: **Draft** · Size: **XL** · Depends on: Phase 1 (shell), Phase 4 (Shield); R&D may start after Phase 1 · Specs: [compositor](../specs/compositor.md), [shell](../specs/shell.md), [shield](../specs/shield.md) · Decisions: ADR-004, 005, 012, 017, 020
+> Status: **Draft** · Size: **XL** · Depends on: Phase 1 (shell), Phase 4 (Shield); R&D may start after Phase 1 · Specs: [compositor](../specs/compositor.md), [shell](../specs/shell.md), [shield](../specs/shield.md)
 
 ## Goal
 
-Replace Hyprland with `lugh-compositor` (Rust, Smithay; ADR-005). It runs Lugh, Classic and Focus modes and switches between them live in under 300 ms, enforces Shield window isolation with quarantine borders, ships `xdg-desktop-portal-lugh`, and meets the VISION §11 performance targets as release gates. Hyprland stays as a fallback session for one release.
+Replace Hyprland with `lugh-compositor` (Rust, Smithay). It runs Lugh, Classic and Focus modes and switches between them live in under 300 ms, enforces Shield window isolation with quarantine borders, ships `xdg-desktop-portal-lugh`, and meets the VISION §11 performance targets as release gates. Hyprland stays as a fallback session for one release.
 
 ## Scope
 
