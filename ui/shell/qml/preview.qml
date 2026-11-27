@@ -127,83 +127,8 @@ Window {
             anchors.fill: parent
         }
 
-        // ---- app windows (work area above the panel's zone) -------------------
-        Item {
-            id: windows
+        MockWindows {
             anchors { fill: parent; topMargin: 8; bottomMargin: win.panelZone }
-            visible: Services.wm.activeWorkspace === 1
-
-            // Bottom → top. raise() moves an id to the end.
-            property var stack: ["files", "terminal", "browser"]
-            readonly property string focusedId: stack[stack.length - 1]
-            function raise(id) {
-                const s = stack.filter(x => x !== id);
-                s.push(id);
-                stack = s;
-            }
-            function focusWindow(id) {
-                raise(id);
-                if (Services.live) return;
-                const map = { browser: "0x1", terminal: "0x2" };
-                if (map[id]) {
-                    Services.wm.activate(map[id]);
-                } else {
-                    Services.wm.focusedAppId = "lugh-files";
-                    Services.wm.focusedAppName = "Files";
-                    Services.wm.focusedTitle = "Documents";
-                }
-            }
-            Connections {
-                target: Services.wm
-                function onFocusedAppIdChanged() {
-                    const map = { "firefox": "browser", "org.codeberg.dnkl.foot": "terminal", "lugh-files": "files" };
-                    const id = map[Services.wm.focusedAppId];
-                    if (id && id !== windows.focusedId) windows.raise(id);
-                }
-            }
-
-            // Floating windows, 12 px or more clear of the islands' zone.
-            MockWindow {
-                id: filesWin
-                title: "Documents"
-                x: Math.round(windows.width * 0.05)
-                y: Math.round(windows.height * 0.07)
-                width: Math.round(windows.width * 0.42)
-                height: Math.round(windows.height * 0.56)
-                z: windows.stack.indexOf("files")
-                focused: windows.focusedId === "files"
-                onActivated: windows.focusWindow("files")
-                FilesContent { anchors.fill: parent }
-            }
-            MockWindow {
-                id: terminalWin
-                title: "amara@lugh-laptop: ~"
-                bodyColor: "#1C1B19"
-                titleBarColor: Theme.dark ? "#1C1B19" : "#262522"
-                titleColor: focused ? "#EDEBE6" : "#A29D94"
-                x: Math.round(windows.width * 0.57)
-                y: Math.round(windows.height * 0.44)
-                width: Math.round(windows.width * 0.38)
-                height: Math.round(windows.height * 0.48)
-                z: windows.stack.indexOf("terminal")
-                focused: windows.focusedId === "terminal"
-                onActivated: windows.focusWindow("terminal")
-                TerminalContent { anchors.fill: parent }
-            }
-            MockWindow {
-                id: browserWin
-                title: "Lugh — Mozilla Firefox"
-                bodyColor: Theme.surface
-                titleBarColor: Theme.bg
-                x: Math.round(windows.width * 0.2)
-                y: Math.round(windows.height * 0.03)
-                width: Math.round(windows.width * 0.55)
-                height: Math.round(windows.height * 0.86)
-                z: windows.stack.indexOf("browser")
-                focused: windows.focusedId === "browser"
-                onActivated: windows.focusWindow("browser")
-                BrowserContent { anchors.fill: parent }
-            }
         }
 
         // ---- top layer ------------------------------------------------------
@@ -289,7 +214,7 @@ Window {
     onOverlaysReadyChanged: if (overlaysReady) {
         applyState(startState);
         _stateApplied = true;
-        if (motionName !== "") motionSettle.start();
+        if (motionName !== "") motion.start();
     }
 
     function applyState(s) {
@@ -410,46 +335,14 @@ Window {
         })
     }
 
-    // ---- --motion capture ---------------------------------------------------
-    // Grab results are kept in memory and written at the end, so encoding
-    // PNGs never stalls the animation being recorded. Each frame carries the
-    // time it was asked for, in ms since the trigger (frame 0 = before).
-    property var _frames: []
-    property double _motionT0: 0
-    property double _lastGrab: 0
-    Timer { id: motionSettle; interval: 700; onTriggered: win._grabFrame() }
-    Timer { id: motionNext; onTriggered: win._grabFrame() }
-    function _grabFrame() {
-        const asked = Date.now();
-        _lastGrab = asked;
-        desk.grabToImage(r => {
-            const first = _frames.length === 0;
-            _frames.push({ image: r, t: first ? 0 : Math.round(asked - _motionT0) });
-            if (first) {
-                _motionT0 = Date.now();
-                applyState(motionName);
-            }
-            if (_frames.length >= motionFrames || (motionMs > 0 && asked - _motionT0 >= motionMs)) {
-                _saveFrames();
-                return;
-            }
-            motionNext.interval = first ? Math.max(1, motionOffset)
-                                        : Math.max(1, 33 - (Date.now() - _lastGrab));
-            motionNext.start();
-        });
-    }
-    function _saveFrames() {
-        const pad = (n, w) => String(n).padStart(w, "0");
-        for (let i = 0; i < _frames.length; ++i) {
-            const f = _frames[i];
-            const path = motionDir + "/f-" + pad(i, 2) + "-" + pad(f.t, 4) + ".png";
-            if (!f.image.saveToFile(path)) {
-                console.error("lugh-preview: could not write", path);
-                Qt.exit(3);
-                return;
-            }
-        }
-        console.info("lugh-preview: wrote", _frames.length, "frames over", _frames[_frames.length - 1].t, "ms to", motionDir);
-        Qt.exit(0);
+    // ---- --motion capture (preview/MotionCapture.qml) -------------------------
+    MotionCapture {
+        id: motion
+        target: desk
+        dir: win.motionDir
+        maxFrames: win.motionFrames
+        maxMs: win.motionMs
+        offset: win.motionOffset
+        onTrigger: win.applyState(win.motionName)
     }
 }
