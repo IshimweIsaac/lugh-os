@@ -1,6 +1,6 @@
 # Shell bridge — spec
 
-> Status: **Implemented** (ADR-027) · Code: `lugh_shell_core::services`, `ui/shell/qml/Lugh/Shell/Services.qml`, `ui/shell/src/` (cxx-qt host), `crates/lugh-shell-devd/` (dev server)
+> Status: **Implemented** · Code: `lugh_shell_core::services`, `ui/shell/qml/Lugh/Shell/Services.qml`, `ui/shell/src/` (cxx-qt host), `crates/lugh-shell-devd/` (dev server)
 
 Not to be confused with [bridge.md](bridge.md) (Windows apps).
 
