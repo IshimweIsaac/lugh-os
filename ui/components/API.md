@@ -1,48 +1,16 @@
 # LughUI — component contract (`import Lugh.UI`)
 
-The QML module `Lugh.UI` lives in `ui/components/Lugh/UI/` (import path:
-`ui/components`). Tokens come from the `Theme` singleton (`Theme.qml`, read it
-first). This file fixes every component's **public API** so the shell, greeter
-and apps can be written against it in parallel. Implementations may add
-private properties (prefix `_`), never rename or drop these.
+`Lugh.UI` lives in `ui/components/Lugh/UI/` (import path `ui/components`). Tokens come from the `Theme` singleton (`Theme.qml`). This file fixes each component's **public API**; implementations may add private `_` properties but never rename or drop these. Design intent is in [DESIGN-SYSTEM](../../docs/DESIGN-SYSTEM.md).
 
 ## Rules for every component
 
-- **Qt 6.8 only** (Debian trixie ships 6.8.2). Do not use APIs added after 6.8
-  (e.g. `RectangularShadow`, `ShapePath` additions of 6.9+). The host has 6.11,
-  so this is on you, not the tests.
-- Build on `QtQuick.Templates as T` where a template exists (Button, Switch,
-  Slider, TextField, ItemDelegate, Menu, MenuItem, ToolTip, Popup, Dialog,
-  TabBar…), never on `QtQuick.Controls` styles.
-- All colors, fonts, radii, spacing and durations come from `Theme`. No hex
-  literals in components.
-- States per DESIGN-SYSTEM §7: hover (`Theme.hoverOverlay` / `surface2`, 120 ms),
-  pressed (`surface3` / `pressedOverlay`, buttons scale 0.98), keyboard focus
-  (`FocusRing`, only on `visualFocus`), selected (`Theme.selectedBg` +
-  `accentText` + an indicator that is not color alone), disabled
-  (`Theme.disabledOpacity`, no hover, tooltip from `disabledReason` when set),
-  loading, empty, error where they apply.
-- Motion: durations `Theme.dur(Theme.durMicro/Small/Medium/Large)` (returns
-  `reduceMotion ? durReduced : Math.round(ms * Theme.animationScale)`), easing
-  `Easing.BezierSpline` + `Theme.easeStandard`; springs use the
-  `Theme.liquid*` / `Theme.snappy*` / `Theme.spring*` presets, which
-  `Theme.animationScale` (0.5 snappy … 1.5 relaxed, default 1.0) retimes too.
-  When `Theme.reduceMotion` is true, skip scale/position animation and only
-  fade, using `Theme.durReduced`. A `Behavior` on a value bound to content
-  size is enabled only after the item is ready, so nothing animates on first
-  show; shapes appear before (or with) their content, never after it.
-- Accessibility: set `Accessible.role`, `Accessible.name` (falls back to
-  `text` / `tooltip`), `Accessible.description` where useful. Interactive
-  controls (`Button`, `IconButton`, `Toggle`, `Slider`, `SegmentedControl`,
-  `IconToggle`, `Chip`, `ListRow`, `TextField`, `SearchField`) take
-  `accessibleName: string = ""` to name them from outside (e.g. a Slider
-  "Volume", a SegmentedControl "Theme"); empty keeps the derived name. On
-  `IconToggle` it replaces `label` and the on/off + `stateText` suffix stays. Keyboard: Space
-  and Enter activate buttons; arrows move sliders/segments/tabs/menus.
-- **Performance**: no `layer.enabled` or `MultiEffect` on content that changes
-  every frame; no per-frame JS; prefer `Rectangle`/`Text` over images; static
-  shadows use `Shadow` (cheap, no offscreen pass). Every animation must run on
-  the render thread–friendly properties (opacity, scale, x/y, color).
+- **Qt 6.8 only** (trixie ships 6.8.2): no APIs added later, even if your host has them.
+- Build on `QtQuick.Templates as T` where a template exists, never on `QtQuick.Controls` styles.
+- Colors, fonts, radii, spacing and durations come from `Theme`; no hex literals.
+- Implement the DESIGN-SYSTEM §7 states: hover, pressed (buttons scale 0.98), focus (`FocusRing` on `visualFocus`), selected (with a non-color indicator), disabled (`Theme.disabledOpacity`, tooltip from `disabledReason`), and loading / empty / error where they apply.
+- Motion: durations via `Theme.dur(...)`, easing `Theme.easeStandard`, springs from the `Theme.liquid*` / `snappy*` / `spring*` presets; all scale with `Theme.animationScale`. Under `Theme.reduceMotion`, fade only. Size `Behavior`s are enabled only after first show; shapes appear before or with their content.
+- Accessibility: set `Accessible.role` and `name`. Interactive controls take `accessibleName: string = ""` to name them from outside (on `IconToggle` it replaces `label`; the state suffix stays). Space/Enter activate; arrows move sliders, segments, tabs and menus.
+- Performance: no `layer.enabled` or `MultiEffect` on content that changes every frame, no per-frame JS, static shadows via `Shadow`; animate only opacity, scale, x/y and color.
 - Hit targets ≥ `Theme.hitTarget` (32 px).
 
 ## Components
@@ -78,7 +46,7 @@ private properties (prefix `_`), never rename or drop these.
 | `EmptyState` | Item | `iconName: string = ""` (small symbolic, optional: illustration-free), `title`, `body: string = ""`, `actionText: string = ""` (shows a primary `Button`), signal `action()`. Centered, max width 320. |
 | `ErrorBanner` | Rectangle | `text` (plain-language cause), `actionText: string = ""` (recovery action), `dismissible: bool = true`, signals `action()`, `dismissed()`. `danger` icon (`circle-alert`) + text, tinted `danger` at 10% bg, 1 px danger border at 40%, `radiusMd`. |
 
-## Liquid components (design language v2, `docs/design/lugh-mode.md`)
+## Liquid components ([lugh-mode](../../docs/design/lugh-mode.md))
 
 | Type | Base | Public API |
 |---|---|---|
@@ -88,13 +56,12 @@ private properties (prefix `_`), never rename or drop these.
 | `IconToggle` | T.Button | Round icon toggle for the control center. `iconName`, `checkedIconName: string = ""` (icon when on, if different), `checked`, `size: int = 48`, `label: string` (accessible name + tooltip; required), `stateText: string = ""` (appended to the accessible name/tooltip: "on, Kigali Heights 5G"), `hasDetail: bool = false` (small chevron tick at the bottom-right; emits `detailRequested()` on tick click, long press, right click or →), `busy: bool` (ring spinner around it), `tone: string = "accent"`. On = accent fill + `onAccent` icon; off = `surface2`-like translucent fill. Liquid fill transition (the accent grows from the center), squish on press. Signals `toggled()`, `detailRequested()`. |
 | `Chip` | T.Button | Small selectable capsule (audio outputs, power profiles). `text`, `iconName: string = ""`, `selected: bool` (accent tint + check tick), `size: string = "md"` (28 px visual, 32 hit). Signal `clicked()`. |
 | `Drawer` | Item | Expand/collapse container. `expanded: bool`, default property → content, `implicitHeight` animates between 0 and the content height with the liquid spring (content clipped, fades in). Content is created lazily on first expand (`lazy: bool = true`) and kept. Readonly `animating: bool`. Reduce motion: instant height + fade. |
+| `Avatar` | Item | Round user picture: `source: url`, `name: string` (initials fallback on an accent-tinted disc), `size: int = 88`, `ring: bool = true` (thin glass ring). |
+| `AuthCapsule` | FocusScope | Lock screen / greeter password capsule (`docs/design/lugh-mode.md` §3): `avatarSource`, `avatarName`, `leadingIcon`, `placeholder`, `secret`, `showSubmit`, `submitTooltip`, `allowEmpty`, `a11yLabel`, `arrowsWhenEmpty`, `busy`, `done` (contracts to a dot), `errorText`, `infoText`, `capsLock`, `maxMessageWidth`; readonly `field`, `text`, `canSubmit`, `animating`. `clear()`, `focusField()`, `typeText(t)`, `submit()`, `shake()`, `squish()`, `settle()`. Signals `submitted()`, `edited()`, `activity()`, `escapePressed(wasEmpty)`, `horizontalArrow(direction)`. Messages glide out in a small capsule below. |
+| `ClockHero` | Column | The big lock/greeter clock and date: `time: string`, `date: string`, `pixelSize: int = 140` (date at 16%). |
+| `LabelButton` | T.Button | Short text button inside an island (keyboard layout): `text`, `tooltip` (also the accessible name). Pill hover/press, FocusRing. |
 | `Slider` (addition) | T.Slider | `compact: bool = false` ⇒ 20 px track for islands/OSD and the control center rows; same API. |
 
-## Tests and gallery
+## Gallery and screenshots
 
-- `ui/components/gallery/Gallery.qml` renders every component in every state,
-  light and dark (`--dark` flag), used for screenshots and contrast checks.
-- Screenshot any QML file: `scripts/qml-shot.sh <file.qml> <out.png> [w] [h] [delay-ms] [-- args]`.
-  It sets the import paths for `Lugh.UI` and `Lugh.Shell`. A window flashes
-  for ~1 s (GPU rendering); export `QT_QPA_PLATFORM=offscreen` when your scene
-  has no shader effects to avoid the flash.
+`ui/components/gallery/Gallery.qml` shows every component in every state (`--dark` for dark). `scripts/qml-shot.sh <file.qml> <out.png> [w] [h] [delay-ms] [-- args]` screenshots any QML file with the `Lugh.UI` and `Lugh.Shell` import paths set; use `QT_QPA_PLATFORM=offscreen` when the scene has no shader effects.
