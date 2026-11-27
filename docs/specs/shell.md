@@ -1,274 +1,172 @@
 # Lugh Shell — Spec
 
-> Status: **Draft** · Owner phases: **1** (on Hyprland, Lugh mode), **2** (Classic + Focus layouts, best effort), **5** (complete on lugh-compositor) · Related ADRs: ADR-004, ADR-006, ADR-010, ADR-012, ADR-014, ADR-015, ADR-020, ADR-021
+> Status: **Draft** (Lugh mode partly implemented in Phase 1, see [release note](../releases/phase-1.md)) · Owner phases: **1** (Hyprland, Lugh mode), **2** (Classic + Focus, best effort), **5** (complete on lugh-compositor) · Related ADRs: ADR-004, ADR-006, ADR-010, ADR-012, ADR-014, ADR-015, ADR-020, ADR-021, ADR-026, ADR-027, ADR-028, ADR-029
 
 ## Purpose
 
-Everything the user sees on the desktop that isn't an app window: bar, dock or taskbar, launcher and Start menu, notifications, control center, OSDs, polkit dialogs, Alt+Tab, workspace overview, tray, lock screen and greeter. One QML process (`lugh-shell`) renders it, in the three modes defined in [DESIGN-SYSTEM](../DESIGN-SYSTEM.md) §8.
+Everything on the desktop that isn't an app window: panel, launcher, quick panel, notifications, OSDs, overview, Customize, tray, polkit dialog, Alt+Tab, lock screen and greeter. One QML process (`lugh-shell`) renders it in the modes of [DESIGN-SYSTEM](../DESIGN-SYSTEM.md) §8. Lugh mode follows [design/lugh-mode.md](../design/lugh-mode.md) (ADR-028).
 
-## User stories
-
-- **Windows switcher:** "In Classic mode I press the Windows key and get a Start menu. The taskbar, tray, Alt+Tab and snapping work the way I'm used to. Typing 'control panel' opens Settings."
-- **macOS-minded user:** "Lugh mode has one bottom panel, Spotlight-style search, a workspace overview and smooth gestures."
-- **Linux power user:** "Focus mode is tiling with a thin bar, fully keyboard-driven, and every shortcut is mine to change in `desktop.toml`."
-- **Minimal user:** "The shell uses little memory and nothing in it phones home."
+Code: QML in `ui/shell/qml/Lugh/Shell/` (one directory per surface), the cxx-qt host in `ui/shell/src/`, all system services in `crates/lugh-shell-core` (Qt-free). QML and core talk through the JSON bridge in [shell-bridge.md](shell-bridge.md) (ADR-027). Hyprland config (Lua, ADR-026) lives in `ui/shell/hypr/`; session units in `ui/shell/session/`. How to run and preview: [ui/shell/README.md](../../ui/shell/README.md).
 
 ## Requirements
 
 ### Functional
-- **FR-1** Implements every component in §Components for every mode marked in that table.
-- **FR-2** Switching mode (`space.lugh.Settings1.SetMode`) changes the shell layout live in ≤ 300 ms without logout, keeping open windows, notifications and tray items.
-- **FR-3** Launcher search covers apps, files, settings, Store, calculator/units, open windows and commands, with Windows-name aliases (§Launcher).
-- **FR-4** Implements the freedesktop Notifications spec 1.2 (`org.freedesktop.Notifications`) and StatusNotifierItem (`org.kde.StatusNotifierWatcher` + host).
-- **FR-5** Provides the polkit authentication agent for the session.
-- **FR-6** The lock screen uses `ext-session-lock-v1`. If the shell crashes while locked, the session stays locked.
-- **FR-7** The greeter (`lugh-greeter`) authenticates through greetd and starts `lugh-session` (ADR-014).
-- **FR-8** Runs on Hyprland (Phases 1–4) through standard protocols plus a Hyprland adapter, and on lugh-compositor (Phase 5+) through `lugh-shell-v1` (ADR-012).
-- **FR-9** Every shell action is reachable through D-Bus (`space.lugh.Shell1`) and the CLI (`lugh shell …`), so keybindings, scripts and other apps can trigger it.
-- **FR-10** All shortcuts are configurable in `desktop.toml`. Each mode ships a preset.
+- **FR-1** Implements every component in §Components for the modes marked there.
+- **FR-2** Mode switch (`space.lugh.Settings1.SetMode`) changes the layout live in ≤ 300 ms without logout, keeping windows, notifications and tray items.
+- **FR-3** Launcher search covers apps, Windows-name aliases, settings, open windows, files, calculator/units, `>` commands, and Store (§Launcher).
+- **FR-4** Implements `org.freedesktop.Notifications` 1.2 and StatusNotifierItem (watcher + host).
+- **FR-5** Provides the session's polkit authentication agent.
+- **FR-6** Lock screen survives a shell crash: the session comes back locked (ADR-029; `ext-session-lock-v1` later).
+- **FR-7** The greeter (`lugh-greeter`) authenticates through greetd and starts the Lugh session (ADR-014).
+- **FR-8** Runs on Hyprland (Phases 1–4) through a compositor adapter, and on lugh-compositor (Phase 5+) through `lugh-shell-v1` (ADR-012).
+- **FR-9** Every shell action is reachable over D-Bus (`space.lugh.Shell1`), so keybinds, scripts and apps can trigger it.
+- **FR-10** All shortcuts are configurable in `desktop.toml`; each mode ships a preset.
 
 ### Non-functional
-- **NFR-1** Shell process RSS ≤ 120 MB at idle with 10 windows open. Start-up to first frame ≤ 400 ms.
-- **NFR-2** Every animation holds the display refresh rate (60–144 Hz) on a mid-range iGPU. Launcher open-to-typing is ≤ 100 ms (the keyboard is focused immediately; results stream in).
-- **NFR-3** Search results for apps, settings and windows in ≤ 30 ms per keystroke. Store and file results arrive asynchronously and never block.
-- **NFR-4** Accessibility: every component is keyboard-navigable and exposes AT-SPI roles and names. Reduce-motion is respected. AA contrast on glass surfaces (enforced by a minimum opacity behind text).
-- **NFR-5** No network access from the shell except Store search, which goes through `lugh-stored` and can be turned off.
+- **NFR-1** Shell RSS ≤ 120 MB idle with 10 windows; start to first frame ≤ 400 ms.
+- **NFR-2** Animations hold the refresh rate on a mid-range iGPU. Launcher takes keystrokes immediately (≤ 100 ms); results stream in.
+- **NFR-3** App, settings and window results ≤ 30 ms per keystroke. Store and file results are async and never block.
+- **NFR-4** Every component is keyboard-navigable with AT-SPI roles and names; reduce-motion respected; AA contrast on glass surfaces.
+- **NFR-5** No network access except Store search through `lugh-stored`, which can be turned off.
+- **NFR-6** On software rendering (llvmpipe) the session switches to low power: no blur, shadows or compositor animations, opaque panels, reduced motion.
 
 ## Components
 
 | Component | Lugh | Classic | Focus | Phase |
 |---|---|---|---|---|
-| Bottom panel (start, workspaces, pinned + running apps, tray + clock) | ✓ | — | thin top bar | 1 |
-| Quick panel (clock, calendar, toggles, sliders, media, notifications) | ✓ | — | — | 1 |
-| Customize (advanced shell settings) | ✓ | — | — | 1 |
-| Taskbar (Start button, pinned, running, tray, clock) | — | ✓ | — | 2 |
-| Start menu (pinned grid, all apps, search, user, power) | — | ✓ | — | 2 |
-| Launcher / Spotlight (centered search) | ✓ | (inside Start) | runner variant | 1 |
-| Notification popups + Notification center | ✓ | ✓ | ✓ | 1 |
-| Control center (quick settings) | ✓ | ✓ | ✓ | 1 |
-| OSDs (volume, brightness, mic mute, caps lock, layout, mode switch) | ✓ | ✓ | ✓ | 1 |
-| Polkit agent dialog | ✓ | ✓ | ✓ | 1 |
-| Alt+Tab switcher | ✓ | ✓ | ✓ | 1 (icons), 5 (live thumbnails) |
-| Workspace overview / Task View | ✓ | ✓ | optional | 2 (grid), 5 (live, gestures) |
-| Tray (StatusNotifierItem) | ✓ | ✓ | ✓ | 1 |
-| Screenshot / screen record UI | ✓ | ✓ | ✓ | 2 |
-| Lock screen | ✓ | ✓ | ✓ | 1 |
-| Greeter | ✓ | ✓ | ✓ | 1 |
-| Desktop icons | — | optional | — | 5 (open question) |
+| Bottom panel (start, workspaces, apps, tray, clock) | ✓ | — | thin top bar | 1 ✓ |
+| Quick panel (clock, calendar, toggles, sliders, media, notifications) | ✓ | — | — | 1 ✓ |
+| Customize (shell settings sheet) | ✓ | — | — | 1 ✓ |
+| Launcher | ✓ | inside Start | runner variant | 1 ✓ |
+| Notification toasts + center | ✓ | ✓ | ✓ | 1 ✓ |
+| OSDs | ✓ | ✓ | ✓ | 1 ✓ |
+| Lock screen | ✓ | ✓ | ✓ | 1 ✓ (no idle lock yet) |
+| Greeter | ✓ | ✓ | ✓ | 1 ✓ |
+| Workspace overview / Task View | ✓ | ✓ | optional | 1 (grid), 5 (live, gestures) |
+| Polkit agent dialog | ✓ | ✓ | ✓ | 1 (open) |
+| Tray (StatusNotifierItem) | ✓ | ✓ | ✓ | 1 (open) |
+| Alt+Tab | ✓ | ✓ | ✓ | 1 (icons), 5 (thumbnails) |
+| Taskbar + Start menu | — | ✓ | — | 2 |
+| Screenshot UI | ✓ | ✓ | ✓ | 1 (D-Bus `Screenshot`), 2 (UI) |
+| Desktop icons | — | optional | — | open question |
 
 ### Bottom panel (Lugh mode)
-One panel along the bottom edge (floating pill or full-width strip, `ShellSettings`); the former top bar and dock are gone.
-- Left: start button (Lugh menu: About, Settings, Store, Customize…, Lock, Log out, Restart, Shut down; right-click → Customize), optional search button (launcher), workspace grid indicator (click → overview; wheel / PageUp/PageDown switch).
-- Middle: pinned apps, running unpinned apps, Trash. Running indicator: a dot under the icon (plus a count badge for multiple windows; never color alone). Click: launch, focus, or cycle that app's windows. Right-click: windows list, "Pin to Panel", "Quit", desktop actions from the `.desktop` file. Optional auto-hide and magnify. A global menu is **not** planned: Wayland lacks a standard for it.
-- Right: tray (keyboard layout if > 1, network, volume, battery; each item can be hidden) and the clock (time over date). Clicking it opens the **quick panel**: clock + calendar (foldable to one week), toggle tiles (order editable in place), volume/brightness, now playing, the newest notifications. Volume/brightness OSDs show in the tray.
-- Right-click on empty panel space: Customize Panel…, Auto-hide, Floating, Magnify Icons, alignment.
-- Keyboard: Super+B (D-Bus `FocusPanel`) gives the panel the keyboard with a focus ring on the start button; arrows, Home/End and Tab move, Enter/Space activate, Menu/Shift+F10 open the context menu, Esc (or activating an item) gives the keyboard back.
-- Multi-monitor: one panel per output; overlays follow the focused output (`wm.activeOutput`).
-- Bridge apps show their Windows icon. Quarantined apps show a shield badge.
+One panel along the bottom edge, floating pill or full-width strip (`ShellSettings`); there is no top bar.
+- **Left:** start button (Lugh menu: About, Settings, Store, Customize…, Lock, Log out, Restart, Shut down), optional search button, workspace grid indicator (click → overview; wheel switches).
+- **Middle:** pinned apps, running unpinned apps, Trash. Running = dot under the icon plus a count badge for several windows (never color alone). Click launches, focuses or cycles windows; right-click lists windows, Pin, Quit and `.desktop` actions. Optional auto-hide and magnify. No global menu (no Wayland standard).
+- **Right:** tray items (keyboard layout, network, volume, battery; each can be hidden) and the clock. The clock opens the **quick panel**.
+- Right-click on empty space: Customize Panel…, Auto-hide, Floating, Magnify, alignment.
+- **Keyboard:** Super+B (`FocusPanel`) moves focus into the panel; arrows/Home/End/Tab move, Enter/Space activate, Menu or Shift+F10 opens the context menu, Esc returns focus.
+- One panel per output; overlays follow the focused output. Bridge apps show their Windows icon; quarantined apps a shield badge.
 
 ### Customize
-A full-screen sheet (from the panel menu, the start menu or the quick panel's gear) with search and seven sections: Appearance, Panel (live preview), Clock & tray, Quick panel, Workspaces (rows × cols grid, wrap), Windows (title-bar buttons), Motion (reduce motion, speed). Every control writes `~/.config/lugh/lugh-shell.conf` (`ShellSettings`) and applies live.
+Full-screen sheet with search and sections: Appearance, Panel, Clock & tray, Quick panel, Workspaces (rows × cols, wrap), Windows (title-bar buttons), Motion. Writes `~/.config/lugh/lugh-shell.conf` (`ShellSettings`) and applies live.
 
-### Taskbar + Start menu (Classic mode)
-- Taskbar: Start button, search box (opens Start in search state), pinned and running buttons (grouped per app, thumbnail preview on hover from Phase 5), tray, clock + date, notification bell, show desktop corner.
-- Start menu: pinned grid (editable), "All apps" A–Z with letter jump, recommended (recent files, toggleable), user avatar menu (Settings, Lock, Sign out), power menu.
-- Snap layouts: hovering the maximize button shows layout zones (needs compositor support; a Phase 2 best-effort version uses keyboard Super+Arrows only).
+### Quick panel (control center)
+Toggle tiles: Wi-Fi (NetworkManager), Bluetooth (BlueZ), Airplane mode, Do Not Disturb, Dark mode, Night light, Power profile, Keep awake (logind `idle` block inhibitor), Screen record, Keyboard layout. Sliders: volume with output picker and per-app volumes (PipeWire), microphone, brightness (logind). Plus battery, MPRIS media controls, calendar (foldable to one week) and the newest notifications. It shrinks to fit the screen (tighter spacing, folded calendar, fewer notifications) instead of scrolling. A missing service hides or disables its tile with the reason.
 
 ### Launcher
-Opens with Super+Space (Lugh, Focus) or by typing in Start (Classic). Results are grouped and ranked by match quality × frequency × recency (local history in `~/.local/state/lugh/launcher.db`, can be cleared).
+Super+Space (Lugh, Focus) or typing in Start (Classic). Groups in order: Apps, Calculator, Settings, Open windows, Files, Run, then Store. Ranked by match × frequency × recency; history in `$XDG_STATE_HOME/lugh/launcher-history.json` (clearable).
 
-| Provider | Source | Notes |
-|---|---|---|
-| Apps | XDG `.desktop` entries (incl. Flatpak exports and Bridge entries) | fuzzy match on name, generic name, keywords and translated names |
-| Windows aliases | `/usr/share/lugh/launcher/aliases.toml` | "control panel" → Settings · "task manager" → Tasks · "add or remove programs" → Store › Installed · "cmd"/"powershell" → Terminal · "device manager" → Settings › Devices · "regedit" → help card on `desktop.toml` |
-| Settings | page index exported by [settings](settings.md) (`/usr/share/lugh/settings/search-index.json`) | jumps to the exact page |
-| Open windows | foreign-toplevel list | "Switch to …" |
-| Files | recent files (`recently-used.xbel`) plus name search via `plocate`, restricted to `$HOME` | no content indexing in v1 |
-| Store | `space.lugh.Store1.Search` ([store](store.md)), after ≥ 3 chars, debounced 250 ms | "Install X" results. Can be turned off in Settings |
-| Calculator & units | built-in expression evaluator (Rust), units table | `= 2^10`, `5 km in mi`, `30 usd in rwf` (currency only if rates are cached; never fetched silently) |
-| Commands | `>` prefix runs a command in a terminal. Focus mode can make it the default | |
+| Provider | Source |
+|---|---|
+| Apps | XDG `.desktop` entries (incl. Flatpak and Bridge); fuzzy on name, generic name, keywords, translations |
+| Windows aliases | built-in table merged with `/usr/share/lugh/launcher/aliases.toml` ("control panel" → Settings, "task manager" → Tasks, "cmd" → Terminal, …) |
+| Settings | `/usr/share/lugh/settings/search-index.json` from [settings](settings.md); opens the exact page |
+| Open windows | compositor toplevels ("Switch to …") |
+| Files | recent files and name search in `$HOME`; no content indexing |
+| Calculator & units | built-in Rust evaluator (`= 2^10`, `5 km in mi`); currencies only from cached rates, never fetched silently |
+| Commands | `>` prefix runs in a terminal |
+| Store | `space.lugh.Store1.Search` ([store](store.md)) after ≥ 3 chars, debounced 250 ms; can be turned off |
 
-Keys: ↑/↓ select, Enter open, Ctrl+Enter open the file's location / app details, Tab cycles groups, Esc closes.
+Keys: ↑/↓ select, Enter open, Ctrl+Enter location/details, Tab cycles groups, Esc closes. A failing provider hides its group and logs; never a modal.
 
 ### Notifications
-- Server: `org.freedesktop.Notifications` with actions, inline reply (`x-kde-reply` style hint when present), images, urgency, `replaces_id`, `resident`, `transient`, sounds via `canberra` events.
-- Popups: top-right (Lugh, Focus) or bottom-right (Classic), at most 3 stacked. Critical notifications stay until dismissed; others last 5 s (paused on hover).
-- Center: history grouped by app, "Clear all", per-app mute, **Do Not Disturb** (manual, scheduled, or automatic when a fullscreen app/game is focused).
-- Per-app rules come from `notifications.per_app` in `desktop.toml`.
-- Privacy: content is hidden on the lock screen by default (count only).
-
-### Control center
-Tiles: Wi-Fi (list + connect, via NetworkManager), Bluetooth (BlueZ), Airplane mode, Do Not Disturb, Dark mode, Night light, Power profile, Keep awake, Screen record, Keyboard layout. Keep awake holds a logind `idle` block inhibitor (`session.setIdleInhibit(on)` / `session.idleInhibited`); if logind refuses, the tile stays off and `session.lastError` says why. In Lugh mode these live in the quick panel, which shrinks to fit the screen (tighter spacing, then a folded calendar, then fewer notifications) instead of scrolling. Sliders: volume (with an output device picker; per-app volumes in an expanded view through PipeWire), microphone, brightness (logind `SetBrightness`). Also: battery state, media player (MPRIS) with controls, and a user row (Settings, Lock, Power).
+- Server supports actions, inline reply, images, urgency, `replaces_id`, `resident`, `transient`.
+- Toasts stack (max 3); critical stay until dismissed, others time out (`notifications.popup_timeout_ms`, default 5 s, paused on hover).
+- Center: history grouped by app, Clear all, per-app mute (`notifications.per_app`), Do Not Disturb (manual, scheduled, or automatic for fullscreen apps).
+- Lock screen shows the count only.
 
 ### OSDs
-Centered-bottom pill, 1.2 s. Kinds: volume, brightness, mic mute, caps lock, keyboard layout, mode switch ("Classic mode"), airplane mode. Announced to screen readers.
+Volume, brightness, mic mute, caps lock, keyboard layout, mode switch, airplane mode. In Lugh mode the center island doubles as the OSD (ADR-028). Announced to screen readers. Media keys reach it through `ShowOSD`.
 
 ### Polkit agent
-Implements `org.freedesktop.PolicyKit1.AuthenticationAgent` (via `polkit-qt6-1`, *verify* in trixie, or a zbus implementation using `polkit-agent-helper-1`). The dialog shows the requesting app's icon and name, the action description, and for `space.lugh.*` actions a plain-language detail ("Lugh Tasks wants to edit the service *nginx.service*"). The password field is focused, and fingerprint auth is offered if fprintd has prints enrolled. The dialog is modal to the requesting window, not the whole desktop.
+`org.freedesktop.PolicyKit1.AuthenticationAgent`. Shows the requesting app's icon and name, the action, and for `space.lugh.*` actions a plain-language detail ("Lugh Tasks wants to edit *nginx.service*"). Password focused; fingerprint if enrolled. The requester comes from the polkit subject, so prompts can't be spoofed.
 
-### Alt+Tab
-Alt+Tab / Alt+Shift+Tab across all windows of the current workspace (configurable to all workspaces). Alt+\` cycles windows of the same app. Phase 1 shows icons + titles. Phase 5 shows live thumbnails through `ext-image-copy-capture` (toplevel source).
-
-### Workspace overview
-- Lugh: workspaces form a rows × cols grid (default 2 × 2, set in Customize). Super+Tab (or a 4-finger swipe up) opens a KDE-style overview of the grid with each workspace's windows and a search filter. Drag windows between workspaces. Windows on workspaces past the grid (and the active one, if it is past the grid) show in an "Other workspaces" strip under it. Super+Ctrl+arrows go to the neighbouring workspace; adding Shift takes the focused window along. Super+scroll steps through the grid in order and wraps only when *Wrap* is on; from past the grid it returns to the grid's last workspace. Shrinking the grid drops persistence from the workspaces it no longer covers; their windows stay and show in the strip.
-- Classic: Task View (Super+Tab) with the same data in a Windows layout.
-- Focus: optional, off by default.
-- Phase 2 on Hyprland: static grid built from Hyprland IPC with no thumbnails. Phase 5: live and gesture-driven.
-
-### Tray
-StatusNotifierWatcher + Host. Supports menus (`com.canonical.dbusmenu`), activation, scroll, tooltips and attention state. Legacy XEmbed tray icons are not supported (Wayland), which is documented in the FAQ.
+### Alt+Tab and overview
+- Alt+Tab / Alt+Shift+Tab over the current workspace (configurable: all); Alt+\` cycles windows of one app. Phase 5 adds live thumbnails (`ext-image-copy-capture`).
+- Lugh workspaces form a rows × cols grid (default 2 × 2, set in Customize). Super+Tab opens and closes the overview of the grid with windows and a search filter; drag windows between workspaces. Windows on workspaces outside the grid show in an "Other workspaces" strip. Super+Ctrl+arrows move between neighbours (add Shift to take the window); Super+scroll steps through the grid and wraps only with *Wrap* on. Shrinking the grid keeps windows; they move to the strip.
+- Classic: Task View with the same data. Focus: off by default.
 
 ### Lock screen
-- Triggered by Super+L, logind `Lock`, idle timeout (`ext-idle-notify-v1`, default 5 min screen off + lock), and before suspend (logind delay inhibitor, so the lock surface is drawn before sleep).
-- Shows the wallpaper (blurred), clock, date, battery, notification **count**, media controls (optional), and the password field. Authentication goes through PAM (`lugh-shell` helper using the `login` stack), plus fprintd if enrolled.
-- If the shell crashes: `ext-session-lock-v1` keeps the screen locked (the compositor draws solid color), systemd restarts the shell, and the shell re-attaches the lock surface.
+- Triggered by Super+L, logind `Lock`, idle timeout and before suspend (idle and suspend lock are not implemented yet).
+- Shows blurred wallpaper, clock, date, battery, notification count and the password field; authenticates through PAM.
+- Phase 1 (ADR-029): an overlay-layer surface with exclusive keyboard on every output. The locked state is persisted in `$XDG_RUNTIME_DIR/lugh/locked`, so a restarted shell shows the lock first. Alt+Tab, overview and shortcuts are off while locked; no notification content or private-browsing artwork.
 
 ### Greeter (`lugh-greeter`)
-- Runs under greetd in a minimal kiosk compositor session (Phases 1–4: `cage`, *verify*; Phase 5: `lugh-compositor --greeter`).
-- Speaks greetd's JSON IPC (`create_session` → `post_auth_message_response` → `start_session ["lugh-session"]`).
-- UI: user list with avatars (or a username field if more than 10 users or the admin hides the list), password, keyboard layout, accessibility menu (screen reader, on-screen keyboard, large text, high contrast), power buttons. The session picker is hidden unless more than one session is installed.
-- Light theme default, same wallpaper as the desktop (copied to `/var/lib/lugh-greeter/` with the user's consent; otherwise the default wallpaper).
+- Runs under greetd inside `cage` (Phases 1–4), later `lugh-compositor --greeter`. QML in `ui/greeter/`, greetd IPC and user/session discovery in `crates/lugh-greetd`.
+- User list with avatars (username field with > 10 users or when hidden by the admin), password, keyboard layout, accessibility menu, power buttons. Session picker only when more than one session is installed.
 
 ## Design
 
-### Process & code structure
-```
-ui/shell/
-├── src/ (Rust, cxx-qt)
-│   ├── main.rs              # QGuiApplication, layer-shell setup, D-Bus server space.lugh.Shell1
-│   ├── wm/                  # WindowManagerBackend trait
-│   │   ├── hyprland.rs      #   Phases 1–4: Hyprland IPC adapter
-│   │   └── lugh.rs          #   Phase 5+: lugh-shell-v1 client
-│   ├── services/            # network.rs (NM), bluetooth.rs (BlueZ), power.rs (UPower, PPD),
-│   │                        # audio.rs (PipeWire), mpris.rs, notifications.rs, tray.rs,
-│   │                        # polkit.rs, brightness.rs, idle.rs, launcher/ (providers)
-│   └── models/              # Qt models exposed to QML
-└── qml/
-    ├── modes/ Lugh.qml Classic.qml Focus.qml   # composition of components per mode
-    ├── components/ Panel Taskbar StartMenu Launcher NotificationCenter ControlCenter OSD AltTab Overview Customize LockScreen PolkitDialog
-    └── (uses LughUI from ui/components/)
-```
-Surfaces use LayerShellQt (`layer-shell-qt`): panel/taskbar on the `top` layer with exclusive zones; launcher, control center and overview on `overlay` with keyboard interactivity `exclusive` or `on_demand`.
+### Window-manager backend
+The core holds a `CompositorAdapter` trait object (module `lugh_shell_core::wm`): snapshot + event stream into the `wm` models, plus requests (activate, close, switch/move workspace, toggle floating, toggle workspace tiling, reload). Phases 1–4 use the Hyprland adapter (IPC sockets); Phase 5 swaps in a `lugh-shell-v1` client with the same trait.
 
-### Window-manager backend contract (trait `WindowManagerBackend`)
-```rust
-trait WindowManagerBackend {
-    fn toplevels(&self) -> Stream<ToplevelEvent>;        // opened/closed/title/app_id/state/output/workspace
-    fn workspaces(&self) -> Stream<WorkspaceEvent>;
-    fn activate(&self, w: WindowId);
-    fn close(&self, w: WindowId);
-    fn minimize(&self, w: WindowId, dock_rect: Option<Rect>);
-    fn move_to_workspace(&self, w: WindowId, ws: WorkspaceId);
-    fn switch_workspace(&self, ws: WorkspaceId);
-    fn apply_mode(&self, mode: Mode) -> Result<()>;      // layout policy, gaps, decorations side, bindings
-    fn window_marks(&self) -> Stream<WindowMark>;        // quarantine/bridge marks (Phase 5 only)
-}
-```
-| Capability | Hyprland adapter (Phases 1–4) | lugh-compositor (Phase 5+) |
+| Capability | Hyprland (Phases 1–4) | lugh-compositor (Phase 5+) |
 |---|---|---|
-| Toplevels | `wlr-foreign-toplevel-management` + Hyprland event socket (`.socket2.sock`) for workspace/monitor info | `ext-foreign-toplevel-list` + `lugh_window_v1` |
-| Workspaces | `hyprctl -j workspaces` + events | `ext-workspace-v1` |
-| apply_mode | writes `~/.config/lugh/generated/hyprland-<mode>.conf` (layout, gaps, rounding, animations, binds), then `hyprctl reload` | `lugh_shell_manager_v1.set_mode` |
-| Title bars, window buttons side | apps that leave the frame to the compositor (foot, kitty, mpv, Qt 5/6, X11, Chromium with "use system title bar") get Lugh's `hyprbars` build (`lugh-hyprbars`, 26 px, buttons in `[shell] titlebarButtons` order); GTK 3/4, libadwaita, Firefox and apps that ask for client-side decorations draw their own, with `gtk-decoration-layout` and the portal Settings key set from the same order. Tied to one Hyprland build (see `docs/dev/hyprland.md`) | server-side decorations drawn by the compositor, consistent |
-| Quarantine marks | not available (Shield shows a notification + tray badge instead) | `lugh_window_v1.quarantine` event, border drawn by compositor |
+| Toplevels, workspaces | Hyprland IPC + event socket | `ext-foreign-toplevel-list`, `ext-workspace-v1`, `lugh_window_v1` |
+| Mode apply | Lua config in `ui/shell/hypr/` (layout, gaps, binds) | `lugh_shell_manager_v1.set_mode` |
+| Title bars | `lugh-hyprbars` (server-side, buttons in `[shell] titlebarButtons` order) for apps that leave the frame to the compositor; GTK/libadwaita/Firefox draw their own with `gtk-decoration-layout` set from the same order ([dev/hyprland.md](../dev/hyprland.md)) | compositor-drawn SSD |
+| Quarantine marks | none (Shield uses a notification + badge) | `lugh_window_v1` marks, compositor border |
 | Thumbnails | none | `ext-image-copy-capture` |
 
-### Mode switching contract
-1. `lugh-settingsd` persists `desktop.mode` and calls `WindowManagerBackend::apply_mode` (via the shell) **before** emitting `ModeChanged` ([settings](settings.md) §Mode switching).
-2. On `ModeChanged`, the shell instantiates the new mode's QML composition off-screen, then cross-fades (≤ 300 ms, or 100 ms fade with reduce-motion). Old layer surfaces are destroyed after the fade.
-3. State that survives a switch: pinned apps (both mode lists stay separate), notification history, tray registrations, launcher history, open popovers (closed gracefully).
-4. Keybinding preset swap happens in the same transaction as `apply_mode`.
-5. The switch is atomic from the user's view. If `apply_mode` fails, nothing changes and an error toast explains why.
+Surfaces are wlr-layer-shell: panel on `top` with an exclusive zone; launcher, quick panel and overview on `overlay`.
 
-### D-Bus: `space.lugh.Shell1` (session bus, `/space/lugh/Shell1`)
-| Member | Kind | Notes |
-|---|---|---|
-| `ShowLauncher(s query)` | method | empty query = open blank |
-| `ShowStartMenu()` | method | Classic. Other modes map to the launcher |
-| `ToggleControlCenter()` / `ToggleNotificationCenter()` | method | |
-| `ShowOverview()` | method | |
-| `Screenshot(s mode)` | method | `area` \| `window` \| `screen`. Saves to `~/Pictures/Screenshots` and the clipboard |
-| `ShowOSD(s kind, d value)` | method | used by media keys through compositor bindings |
-| `Notify(…)` | n/a | (use `org.freedesktop.Notifications`) |
-| `ModeApplied(s mode)` | signal | |
-| `Ready()` | signal | first frame drawn (also prints the CI marker, [build-and-release](build-and-release.md)) |
+### Mode switching
+1. `lugh-settingsd` persists `desktop.mode` and has the compositor apply the mode (layout policy, decorations, binding preset) before emitting `ModeChanged`.
+2. The shell builds the new mode's composition off-screen and cross-fades (≤ 300 ms; 100 ms fade with reduce-motion).
+3. Survives a switch: pinned apps (per-mode lists), notification history, tray registrations, launcher history.
+4. If applying fails nothing changes and a toast says why.
 
-CLI: `lugh shell launcher [query]`, `lugh shell overview`, `lugh shell screenshot area`, `lugh shell reload`.
+Only Lugh mode exists today; Classic currently shares the Lugh binding preset.
 
-### Configuration (`~/.config/lugh/desktop.toml`, owned by settingsd)
-The shell reads the keys defined in [settings](settings.md) §Settings schema (`appearance`, `desktop`, `dock`, `taskbar`, `focus`, `notifications`, `accessibility`) plus a `bindings` table:
-```toml
-[bindings.lugh]
-"Super+Space"   = "shell.launcher"
-"Super+Tab"     = "shell.overview"
-"Super+L"       = "session.lock"
-"Super+T"       = "wm.toggle-tiling"
-"Super+Q"       = "wm.close"
-"Print"         = "shell.screenshot area"
+### D-Bus `space.lugh.Shell1` (session bus, `/space/lugh/Shell1`)
+Methods: `ShowLauncher(s query)`, `ToggleLauncher()`, `ShowStartMenu()` (launcher outside Classic), `ToggleControlCenter()`, `ToggleNotificationCenter()`, `ToggleLughMenu()`, `ShowOverview()` (toggles), `FocusPanel()`, `CloseAll()`, `ShowOSD(s kind, d value)`, `Screenshot(s mode)` (`area` | `screen` | `window`; result posted as a notification), `Lock()`, `SetLowPower(b on)`. Signals: `Ready()` (first frame; also prints the CI marker), `ModeApplied(s mode)`. Hyprland keybinds call it through `busctl`. The service module documents the exact mapping to QML.
 
-[bindings.focus]
-"Super+Return"  = "exec foot"
-"Super+H"       = "wm.focus left"
+### Configuration
+`~/.config/lugh/desktop.toml` (schema in [settings](settings.md); parsed by `lugh_shell_core::config`) holds `appearance`, `desktop`, `dock`, `bar`, `notifications`, `accessibility` and `bindings.{lugh,focus,user}`. Bad values fall back to defaults with a warning; unknown keys are kept on write. Binding actions use `shell.*`, `wm.*`, `session.*` and `exec`; Phases 1–4 translate them to Hyprland binds, Phase 5 hands them to the compositor. Shell-only look settings (Customize) live in `lugh-shell.conf`.
 
-[bindings.user]               # applies on top of the active mode's preset
-"Super+E"       = "exec lugh-files"
-```
-Actions use the namespaces `shell.*`, `wm.*`, `session.*` and `exec`. Phases 1–4 translate them into Hyprland `bind` lines. Phase 5 passes them to the compositor binding engine.
+## Default shortcuts
 
-## UX
-
-### Default keyboard shortcuts
 | Action | Lugh | Classic | Focus |
 |---|---|---|---|
-| Search / launcher | Super+Space | Super (tap) | Super+Space |
-| Start menu | n/a | Super (tap) / Ctrl+Esc | n/a |
-| Overview / Task View | Super+Tab, 4-finger up | Super+Tab | Super+Tab (if on) |
-| Focus the panel / taskbar | Super+B | Super+B | n/a |
-| Switch windows | Alt+Tab | Alt+Tab | Alt+Tab |
-| Same-app windows | Alt+\` | n/a | Alt+\` |
-| Close window | Super+Q / Alt+F4 | Alt+F4 | Super+Q |
-| Minimize | Super+M | Super+↓ | n/a |
-| Maximize / fullscreen | Super+↑ / Super+F | Super+↑ / F11 (app) | Super+F |
-| Snap left / right | Super+← / → | Super+← / → | move focus (Super+H/J/K/L or arrows) |
-| Move window in tiling | Super+Shift+arrows | n/a | Super+Shift+H/J/K/L |
-| Toggle tiling on workspace | Super+T | n/a | (always tiling) Super+V float toggle |
-| Workspace 1–9 | Ctrl+1..9, Super+Ctrl+arrows (grid), Super+scroll, 3-finger swipe | Ctrl+Super+←/→ | Super+1..9 |
+| Launcher | Super+Space | Super (tap) | Super+Space |
+| Overview / Task View | Super+Tab | Super+Tab | Super+Tab (if on) |
+| Focus panel / taskbar | Super+B | Super+B | — |
+| Switch windows / same app | Alt+Tab / Alt+\` | Alt+Tab | Alt+Tab / Alt+\` |
+| Close | Super+Q / Alt+F4 | Alt+F4 | Super+Q |
+| Maximize / fullscreen | Super+↑ / Super+F | Super+↑ / F11 | Super+F |
+| Snap / move focus | Super+←/→ | Super+←/→ | Super+H/J/K/L |
+| Toggle tiling on workspace | Super+T | — | always tiling; Super+V floats |
+| Workspace | Ctrl+1..9, Super+Ctrl+arrows, Super+scroll | Ctrl+Super+←/→ | Super+1..9 |
 | Move window to workspace | Ctrl+Shift+1..9, Super+Ctrl+Shift+arrows | Ctrl+Super+Shift+←/→ | Super+Shift+1..9 |
-| Terminal | Ctrl+Alt+T | Ctrl+Alt+T | Super+Return |
-| Files | Super+E | Super+E | Super+E |
+| Terminal / Files | Ctrl+Alt+T / Super+E | same | Super+Return / Super+E |
 | Settings | Super+, | Super+I | Super+, |
-| Tasks (task manager) | Ctrl+Shift+Esc | Ctrl+Shift+Esc | Ctrl+Shift+Esc |
-| Control center | Super+C | Super+A | Super+C |
-| Notification center | Super+N | Super+N | Super+N |
+| Tasks | Ctrl+Shift+Esc | Ctrl+Shift+Esc | Ctrl+Shift+Esc |
+| Quick panel / notifications | Super+C / Super+N | Super+A / Super+N | Super+C / Super+N |
 | Lock | Super+L | Super+L | Super+L |
-| Screenshot (area / screen / window) | Print / Shift+Print / Alt+Print | Super+Shift+S / Print / Alt+Print | Print / Shift+Print / Alt+Print |
-| Quarantine focused app (Phase 4+) | Super+Shift+Q (relaunch in Shield, with confirmation) | same | same |
-
-### States
-| Component | Empty | Loading | Error |
-|---|---|---|---|
-| Launcher | "Type to search apps, files and settings" + recent apps | results stream in per provider. A provider row shows a subtle spinner only after 300 ms | a provider failing hides its group and logs it. Never a modal |
-| Notification center | "No notifications" + DND toggle | n/a | n/a |
-| Control center Wi-Fi | "Wi-Fi is off" + toggle / "No networks found" + Rescan | scanning shimmer | "Couldn't connect to *Net* — wrong password?" inline, with Retry |
-| Dock | (never empty: pinned defaults) | n/a | an app failing to launch gives an inline toast "Firefox couldn't start" + Details (journal excerpt) |
-| Tray | hidden when empty | n/a | n/a |
+| Screenshot area / screen / window | Print / Shift+Print / Alt+Print | Super+Shift+S / Print / Alt+Print | as Lugh |
+| Quarantine focused app (Phase 4+) | Super+Shift+Q | same | same |
 
 ## Security & privacy
-- Only the shell (privileged Wayland client on lugh-compositor, see [compositor](compositor.md) §Security) may bind toplevel-management, screencopy, data-control and output management.
-- Launcher history, notification history and screenshots stay local. A "Clear history" control exists for each.
-- Store search sends queries to `lugh-stored`. Its network behaviour is documented in [store](store.md), and the provider can be turned off.
-- The polkit dialog shows the true requesting process (from the polkit subject), which prevents spoofed prompts. Prompts can't be drawn by other clients (overlay layer is reserved for the shell on lugh-compositor).
-- Lock screen: no notification content, no media artwork from private browsing (MPRIS `xesam:url` check), and Alt+Tab, overview and shortcuts are disabled while locked.
+- On lugh-compositor only the shell may bind toplevel management, screencopy, data control and output management ([compositor](compositor.md) §Protocols).
+- Launcher history, notification history and screenshots stay local and can be cleared.
 
 ## Testing
-- **QML unit tests** for each component with mocked services (`qmltestrunner -platform offscreen`).
-- **Integration:** a headless Hyprland (Phases 1–4) or headless lugh-compositor (Phase 5) session in CI. Scripted: open apps, switch modes ×20, open the launcher and type, send 100 notifications. Assert no leaks (RSS stable ±5%) and frame-time budgets.
-- **Mode switch test:** windows keep their positions (floating) or are restored after a Focus round-trip (Phase 5).
-- **Accessibility:** Accerciser/AT-SPI tree checks for roles and names. Keyboard-only walkthrough of every component.
-- **Crash safety:** kill `lugh-shell` while locked and assert the screen remains locked and the shell recovers in ≤ 2 s.
+- QML tests in `ui/shell/qml/tests/` against the mock `Services`; `make qml-check` loads every type and fails on warnings; visual checks with `make shots` (nested KWin).
+- Core services: unit tests in `lugh-shell-core`, including a fake Hyprland socket and a private notifications bus.
+- VM: open apps, launcher, 100 notifications, RSS stable; kill `lugh-shell` while locked → comes back locked.
 
 ## Open questions
-- Desktop icons in Classic mode: support them (many Windows users expect them) or not?
-- Night light on Hyprland: run `hyprsunset` (*verify* packaging) or wait for Phase 5's `gamma-control`?
-- Global menu: confirmed out of scope?
-- Clipboard history: opt-in shell feature (privacy-sensitive) or leave it to apps?
+- Desktop icons in Classic mode?
+- Clipboard history: opt-in shell feature or left to apps?
