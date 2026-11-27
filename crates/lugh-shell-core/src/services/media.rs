@@ -20,9 +20,11 @@ use zbus::zvariant::{self, OwnedValue};
 use zbus::{Connection, MatchRule, MessageStream};
 
 use super::{CallError, Context, Service, Sink};
-use model::{Track, Update, View};
+use model::{Update, View};
+use values::{integer, player_update, status_playing, text};
 
 mod model;
+mod values;
 
 const NAME: &str = "media";
 const MPRIS_PATH: &str = "/org/mpris/MediaPlayer2";
@@ -155,80 +157,6 @@ impl Service for MediaService {
             }
         });
         Ok(Value::Null)
-    }
-}
-
-// ---- D-Bus values --------------------------------------------------------------
-
-fn text(v: &zvariant::Value<'_>) -> Option<String> {
-    match v {
-        zvariant::Value::Str(s) => Some(s.to_string()),
-        zvariant::Value::ObjectPath(p) => Some(p.to_string()),
-        zvariant::Value::Value(inner) => text(inner),
-        _ => None,
-    }
-}
-
-/// `xesam:artist` is a list of strings; some players send one string.
-fn text_list(v: &zvariant::Value<'_>) -> Vec<String> {
-    match v {
-        zvariant::Value::Array(a) => a.inner().iter().filter_map(text).collect(),
-        zvariant::Value::Value(inner) => text_list(inner),
-        other => text(other).into_iter().collect(),
-    }
-}
-
-/// `mpris:length` and `Position` are `x`, but players send every width.
-fn integer(v: &zvariant::Value<'_>) -> Option<i64> {
-    match v {
-        zvariant::Value::I64(n) => Some(*n),
-        zvariant::Value::U64(n) => i64::try_from(*n).ok(),
-        zvariant::Value::I32(n) => Some(i64::from(*n)),
-        zvariant::Value::U32(n) => Some(i64::from(*n)),
-        zvariant::Value::I16(n) => Some(i64::from(*n)),
-        zvariant::Value::U16(n) => Some(i64::from(*n)),
-        zvariant::Value::U8(n) => Some(i64::from(*n)),
-        #[allow(clippy::cast_possible_truncation)]
-        zvariant::Value::F64(f) if f.is_finite() => Some(*f as i64),
-        zvariant::Value::Value(inner) => integer(inner),
-        _ => None,
-    }
-}
-
-fn track(metadata: &zvariant::Value<'_>) -> Option<Track> {
-    let dict = match metadata {
-        zvariant::Value::Dict(d) => d,
-        zvariant::Value::Value(inner) => return track(inner),
-        _ => return None,
-    };
-    let mut t = Track::default();
-    for (key, value) in dict.iter() {
-        let zvariant::Value::Str(key) = key else {
-            continue;
-        };
-        match key.as_str() {
-            "mpris:trackid" => t.id = text(value).unwrap_or_default(),
-            "xesam:title" => t.title = text(value).unwrap_or_default(),
-            "xesam:artist" => t.artist = text_list(value).join(", "),
-            "mpris:artUrl" => t.art_url = model::art_url(&text(value).unwrap_or_default()),
-            "mpris:length" => t.length_us = integer(value).unwrap_or_default(),
-            _ => {}
-        }
-    }
-    Some(t)
-}
-
-fn status_playing(status: &zvariant::Value<'_>) -> Option<bool> {
-    text(status).map(|s| s == "Playing")
-}
-
-/// The part of a `org.mpris.MediaPlayer2.Player` property map we use.
-fn player_update(props: &HashMap<String, OwnedValue>) -> Update {
-    Update {
-        identity: None,
-        playing: props.get("PlaybackStatus").and_then(|v| status_playing(v)),
-        track: props.get("Metadata").and_then(|v| track(v)),
-        position_us: props.get("Position").and_then(|v| integer(v)),
     }
 }
 
@@ -472,90 +400,4 @@ fn apply(inner: &Inner, bus: &Bus, player: String, update: Update) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use zvariant::{Array, Dict, ObjectPath, Signature, Value as V};
-
-    fn metadata(artist: V<'static>, length: V<'static>) -> V<'static> {
-        let mut d = Dict::new(&Signature::Str, &Signature::Variant);
-        let mut put = |k: &'static str, v: V<'static>| {
-            assert!(d.append(V::from(k), V::Value(Box::new(v))).is_ok());
-        };
-        let id = ObjectPath::try_from("/org/mpris/MediaPlayer2/Track/7");
-        put("mpris:trackid", id.map(V::from).unwrap_or(V::from("")));
-        put("xesam:title", V::from("Umuhanzi w'Ijuru"));
-        put("xesam:artist", artist);
-        put("mpris:artUrl", V::from("file:///tmp/cover.png"));
-        put("mpris:length", length);
-        put("xesam:album", V::from("ignored"));
-        V::Dict(d)
-    }
-
-    #[test]
-    fn metadata_becomes_a_track() {
-        let artists = Array::from(vec!["Meddy", "The Ben"]);
-        let t = track(&metadata(V::Array(artists), V::I64(200_000_000)));
-        assert_eq!(
-            t,
-            Some(Track {
-                id: "/org/mpris/MediaPlayer2/Track/7".into(),
-                title: "Umuhanzi w'Ijuru".into(),
-                artist: "Meddy, The Ben".into(),
-                art_url: "file:///tmp/cover.png".into(),
-                length_us: 200_000_000,
-            })
-        );
-        // Players that bend the spec: one artist as a string, length as u64.
-        let t = track(&metadata(V::from("Meddy"), V::U64(5))).unwrap_or_default();
-        assert_eq!((t.artist.as_str(), t.length_us), ("Meddy", 5));
-        assert_eq!(track(&V::from("not a dict")), None);
-    }
-
-    #[test]
-    fn property_maps_become_updates() {
-        let mut props: HashMap<String, OwnedValue> = HashMap::new();
-        let mut put = |k: &str, v: V<'static>| {
-            if let Ok(v) = OwnedValue::try_from(v) {
-                props.insert(k.to_owned(), v);
-            }
-        };
-        put("PlaybackStatus", V::from("Paused"));
-        put("Position", V::I64(42));
-        put("Volume", V::F64(1.0));
-        let update = player_update(&props);
-        assert_eq!(update.playing, Some(false));
-        assert_eq!(update.position_us, Some(42));
-        assert_eq!(update.track, None);
-
-        assert_eq!(status_playing(&V::from("Playing")), Some(true));
-        assert_eq!(status_playing(&V::from("Stopped")), Some(false));
-        assert_eq!(status_playing(&V::I64(1)), None);
-        assert_eq!(player_update(&HashMap::new()), Update::default());
-    }
-
-    #[test]
-    fn calls_without_a_player_fail_quietly() {
-        let Ok(rt) = tokio::runtime::Builder::new_current_thread().build() else {
-            return;
-        };
-        let svc = MediaService {
-            inner: Arc::new(Inner {
-                sink: Sink::new(|_| {}),
-                view: Mutex::default(),
-                bus: Mutex::default(),
-            }),
-            runtime: rt.handle().clone(),
-            task: rt.spawn(async {}),
-        };
-        assert_eq!(svc.state()["hasPlayer"], false);
-        assert_eq!(svc.state()["position"], 0.0);
-        assert!(matches!(
-            svc.call("playPause", &[]),
-            Err(CallError::Failed(_))
-        ));
-        assert!(matches!(
-            svc.call("stop", &[]),
-            Err(CallError::UnknownMethod(_))
-        ));
-    }
-}
+mod tests;
