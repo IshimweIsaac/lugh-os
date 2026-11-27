@@ -1,6 +1,6 @@
 # Phase 4 — Shield (quarantine)
 
-> Status: **Draft** · Size: **L** · Depends on: Phase 3 (Store, Bridge, app scopes) · Specs: [shield](../specs/shield.md), [bridge](../specs/bridge.md), [tasks](../specs/tasks.md) · Decisions: ADR-015, 017
+> Status: **Draft** · Size: **L** · Depends on: Phase 3 (Store, Bridge, app scopes) · Specs: [shield](../specs/shield.md), [bridge](../specs/bridge.md), [tasks](../specs/tasks.md)
 
 ## Goal
 
@@ -8,7 +8,7 @@ Any app, file, folder or `.exe` opens in quarantine with one click. A running ap
 
 ## Scope
 
-**In:** `lugh-shieldd` (`space.lugh.Shield1`) and `lugh shield` CLI; profiles `strict`, `standard`, `net` on bubblewrap, Landlock, seccomp, overlayfs, pasta and systemd scopes (ADR-017); per-session write layer with **Review changes**; **Open in Quarantine** from the file manager, launcher, dock, Store, Bridge and Tasks; folder quarantine by xattr; optional auto-quarantine of downloads; freeze, cut network, limit, kill and **Relaunch in Quarantine**; quarantined Bridge bottles; interim GUI isolation on Hyprland (nested `cage`, best-effort border).
+**In:** `lugh-shieldd` (`space.lugh.Shield1`) and `lugh shield` CLI; profiles `strict`, `standard`, `net` on bubblewrap, Landlock, seccomp, overlayfs, pasta and systemd scopes; per-session write layer with **Review changes**; **Open in Quarantine** from the file manager, launcher, dock, Store, Bridge and Tasks; folder quarantine by xattr; optional auto-quarantine of downloads; freeze, cut network, limit, kill and **Relaunch in Quarantine**; quarantined Bridge bottles; interim GUI isolation on Hyprland (nested `cage`, best-effort border).
 
 **Out:** compositor-enforced window isolation and striped borders (Phase 5, `wp-security-context-v1`); malware scanning (Shield is not an antivirus); sandboxing system services; sandboxing an already-running process (impossible: it must relaunch).
 
@@ -28,7 +28,7 @@ Threat model, profile table and the `Shield1` API live in the [shield spec](../s
 ## Work
 
 1. **Sandbox core:** profile TOML schema; bubblewrap argument builder (read-only system dirs, tmpfs `$HOME`, selective binds); unprivileged overlayfs with `fuse-overlayfs` and then copy-mode fallbacks; Landlock with runtime ABI detection; seccomp deny list (`ptrace`, `bpf`, `keyctl`, nested userns, TIOCSTI, …); empty netns for `strict`, pasta without LAN for `standard`; GPU render node only; filtered PipeWire and D-Bus (`xdg-dbus-proxy`).
-2. **Session lifecycle:** `Run` starts the sandbox in an `app-lugh-shield-*` scope under `lugh-shield.slice` (ADR-015); `ListChanges`, `Commit`, `Discard` over the overlay (never auto-commit); 7-day retention with disk usage shown.
+2. **Session lifecycle:** `Run` starts the sandbox in an `app-lugh-shield-*` scope under `lugh-shield.slice`; `ListChanges`, `Commit`, `Discard` over the overlay (never auto-commit); 7-day retention with disk usage shown.
 3. **CLI:** `run`, `open`, `ls`, `changes`, `keep`, `discard`, `mark`/`unmark`, `freeze`/`thaw`, `netcut`/`netrestore`, `limit`, `kill`.
 4. **Folder quarantine:** `user.lugh.quarantine` xattr, inherited through the daemon's watcher; the launcher and `lugh-open` check the file and its ancestors; a per-mount list for filesystems without xattrs; optional auto-quarantine of `~/Downloads` and files with `user.xdg.origin.url` until **Trust this file**.
 5. **Running-process controls:** freeze/thaw through systemd's cgroup freezer; network cut with an nftables cgroup rule through a polkit-gated system helper (falls back to freeze); limits through `SetUnitProperties`; relaunch captures argv, cwd and env.
