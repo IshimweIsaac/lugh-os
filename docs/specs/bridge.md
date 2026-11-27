@@ -1,6 +1,6 @@
 # Lugh Bridge (Windows apps & games) — Spec
 
-> Status: **Draft** · Owner phase: **3** · Related ADRs: ADR-003, ADR-007, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019
+> Status: **Draft** · Owner phase: **3**
 
 ## Purpose
 
@@ -15,7 +15,7 @@ Double-click an `.exe` and it runs; installs show up in the launcher like native
 
 | ID | Requirement |
 |---|---|
-| FR-1 | One bottle per app or launcher by default (ADR-016); advanced users may share a bottle. |
+| FR-1 | One bottle per app or launcher by default; advanced users may share a bottle. |
 | FR-2 | Runners: Wine (stable + staging, from the Lugh repo) and Proton via umu-launcher (Proton-GE, Valve Proton); DXVK, VKD3D-Proton, DXVK-NVAPI. Shared once, not per bottle. |
 | FR-3 | Profiles Gaming, Apps, Legacy, Custom (§Profiles). |
 | FR-4 | Recipes: declarative installs from a signed official catalog, plus local recipes. |
@@ -92,7 +92,7 @@ The library scans launcher bottles with per-provider plugins plus Steam and Hero
 ## Integration
 
 - `.desktop` files `lugh-bridge-<bottle>-<app>.desktop` with `Exec=lugh bridge run <bottle> <app>`, PE-extracted icon, and `StartupWMClass` for dock grouping.
-- Each launch runs in scope `app-lugh-bridge-<bottle>-<id>.scope` (ADR-015): one app in Tasks; End task kills the wineserver tree.
+- Each launch runs in scope `app-lugh-bridge-<bottle>-<id>.scope`: one app in Tasks; End task kills the wineserver tree.
 - File associations come from the manifest's `mime`, approved by the user.
 - `lugh bridge remove` optionally runs the uninstaller, then deletes the bottle, entries and associations.
 - Snapshots are taken before runner changes and recipe updates. The Lughfile stores manifests only (recipe + profile, or a custom `bridge/<bottle>.toml`); apply re-runs recipes. Game data is not included.
