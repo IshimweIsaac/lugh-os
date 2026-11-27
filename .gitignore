@@ -14,6 +14,8 @@ ui/hello/build/
 
 # Caches
 .cache/
+__pycache__/
+*.pyc
 
 # Editors and OS junk
 .vscode/
