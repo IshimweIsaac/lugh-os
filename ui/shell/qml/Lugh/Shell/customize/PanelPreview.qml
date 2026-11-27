@@ -217,55 +217,12 @@ Rectangle {
                 }
 
                 // tray: status icons + clock
-                Row {
-                    id: tray
+                PanelPreviewTray {
                     anchors.right: parent.right
                     anchors.rightMargin: Math.max(12, (panel.height - stage.btn) / 2 + 4)
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 12
-
-                    Row {
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 10
-                        Icon { visible: ShellSettings.trayShowMedia; name: "music"; size: 18; color: Theme.text; anchors.verticalCenter: parent.verticalCenter }
-                        Text { visible: ShellSettings.trayShowKeyboard; text: "EN"; font: Theme.typeLabel; color: Theme.text; anchors.verticalCenter: parent.verticalCenter }
-                        Icon { visible: ShellSettings.trayShowNetwork; name: "wifi"; size: 18; color: Theme.text; anchors.verticalCenter: parent.verticalCenter }
-                        Icon { visible: ShellSettings.trayShowBluetooth; name: "bluetooth"; size: 18; color: Theme.text; anchors.verticalCenter: parent.verticalCenter }
-                        Icon { visible: ShellSettings.trayShowVolume; name: "volume-2"; size: 18; color: Theme.text; anchors.verticalCenter: parent.verticalCenter }
-                        Row {
-                            visible: ShellSettings.trayShowBattery
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 3
-                            Icon { name: "battery-medium"; size: 18; color: Theme.text; anchors.verticalCenter: parent.verticalCenter }
-                            Text {
-                                visible: ShellSettings.showBatteryPercent
-                                text: qsTr("%1%").arg(76)
-                                font: Theme.typeLabelTnum
-                                color: Theme.text
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-                        }
-                    }
-
-                    Column {
-                        anchors.verticalCenter: parent.verticalCenter
-                        readonly property bool twoLines: ShellSettings.clockShowDate && panel.height >= 44
-                        Text {
-                            anchors.right: parent.right
-                            text: U.timeText(root.now, ShellSettings.clock24h, ShellSettings.clockShowSeconds)
-                                  + (ShellSettings.clockShowDate && !parent.twoLines
-                                     ? "  " + Qt.formatDate(root.now, ShellSettings.clockDateFormat) : "")
-                            font: Theme.typeLabelTnum
-                            color: Theme.text
-                        }
-                        Text {
-                            visible: parent.twoLines
-                            anchors.right: parent.right
-                            text: Qt.formatDate(root.now, ShellSettings.clockDateFormat)
-                            font: Theme.typeCaptionTnum
-                            color: Theme.textMuted
-                        }
-                    }
+                    panelHeight: panel.height
+                    now: root.now
                 }
             }
         }
