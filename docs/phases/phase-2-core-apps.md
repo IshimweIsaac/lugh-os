@@ -1,6 +1,6 @@
 # Phase 2 — Core apps
 
-> Status: **Draft** · Size: **L** · Depends on: Phase 1 · Specs: [settings](../specs/settings.md), [tasks](../specs/tasks.md), [lughfile](../specs/lughfile.md), [shell](../specs/shell.md) · Decisions: ADR-006, 007, 012, 015, 018, 026
+> Status: **Draft** · Size: **L** · Depends on: Phase 1 · Specs: [settings](../specs/settings.md), [tasks](../specs/tasks.md), [lughfile](../specs/lughfile.md), [shell](../specs/shell.md)
 
 ## Goal
 
@@ -27,10 +27,10 @@ Users manage the whole machine with Lugh's own tools. **Lugh Settings** covers a
 
 1. **lugh-settingsd:** owns `~/.config/lugh/desktop.toml` (v0 → v1) and emits change signals so the shell re-themes live. Backends sit behind traits so Phase 5 can swap Hyprland for `lugh-compositor`. Shares the NetworkManager, BlueZ and audio code with the shell's Rust core. API and backends: [settings spec](../specs/settings.md).
 2. **lugh-settings UI:** sidebar with search over all settings (< 30 ms), every page with empty, loading and error states, deep links (`lugh-settings --page displays`). Display changes revert after 15 s unless confirmed.
-3. **Modes on Hyprland:** `Settings1.SetMode` → the shell swaps layout and settingsd loads the matching generated Lua profile with `hyprctl reload config-only` (ADR-026), in < 300 ms without logout. Classic: bottom taskbar, Start menu, Alt+Tab. Focus: thin bar or none, runner, tiling by default. Limitations to document: window-button placement follows each app's decorations, no snap layouts, static Task View.
-4. **lugh-tasksd:** unprivileged user collector plus a D-Bus-activated system service for privileged actions. Groups processes by cgroup so `app-lugh-*` scopes (ADR-015) show as apps. CPU, memory, disk, GPU (DRM fdinfo; NVML when present), temperatures, battery. Samples only while a client is subscribed. Process actions, service control, unit editing as drop-in overrides validated with `systemd-analyze verify` before apply, versioned history and revert, journal logs, boot analysis. Details: [tasks spec](../specs/tasks.md).
+3. **Modes on Hyprland:** `Settings1.SetMode` → the shell swaps layout and settingsd loads the matching generated Lua profile with `hyprctl reload config-only`, in < 300 ms without logout. Classic: bottom taskbar, Start menu, Alt+Tab. Focus: thin bar or none, runner, tiling by default. Limitations to document: window-button placement follows each app's decorations, no snap layouts, static Task View.
+4. **lugh-tasksd:** unprivileged user collector plus a D-Bus-activated system service for privileged actions. Groups processes by cgroup so `app-lugh-*` scopes show as apps. CPU, memory, disk, GPU (DRM fdinfo; NVML when present), temperatures, battery. Samples only while a client is subscribed. Process actions, service control, unit editing as drop-in overrides validated with `systemd-analyze verify` before apply, versioned history and revert, journal logs, boot analysis. Details: [tasks spec](../specs/tasks.md).
 5. **lugh-tasks UI:** Apps, Performance, Services, Startup and Logs tabs; unit editor with highlighting, validation panel and diff; Ctrl+Shift+Esc opens it; privileged actions show a lock icon before the click.
-6. **Lughfile (ADR-018):** `export`, `diff`, `apply [--dry-run]`, `sync`, `status`. Export never includes secrets (deny-list + scanner). Apply asks polkit once, is idempotent, backs up conflicting dotfiles and takes a snapper pre/post snapshot. Sync is plain git with the user's own credentials. Format: [lughfile spec](../specs/lughfile.md).
+6. **Lughfile:** `export`, `diff`, `apply [--dry-run]`, `sync`, `status`. Export never includes secrets (deny-list + scanner). Apply asks polkit once, is idempotent, backs up conflicting dotfiles and takes a snapper pre/post snapshot. Sync is plain git with the user's own credentials. Format: [lughfile spec](../specs/lughfile.md).
 
 ## Acceptance criteria
 
