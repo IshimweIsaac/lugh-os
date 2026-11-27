@@ -14,10 +14,11 @@
 // level + value (or icon + label) for `osdTimeoutMs`; the width glides with
 // the liquid spring and the tray grows to the left (it is right-anchored).
 //
+// Parts: TrayOsd (OSD state), TrayClock, MediaBars.
+//
 // `clockItem` is the clock (the Panel publishes it as ShellState.centerIsland);
 // `restingWidth` is the width without the OSD, for the Panel's layout.
 import QtQuick
-import QtQuick.Window
 import Lugh.UI
 import Lugh.Shell
 import "../bar"
@@ -32,16 +33,9 @@ PanelButton {
     property bool _ready: false
     Component.onCompleted: Qt.callLater(() => tray._ready = true)
 
-    readonly property bool _notified: Services.notifications.count > 0 && !Services.notifications.dnd
-    readonly property string timeText: {
-        const s = ShellSettings.clockShowSeconds;
-        const f = ShellSettings.clock24h ? (s ? "HH:mm:ss" : "HH:mm") : (s ? "h:mm:ss AP" : "h:mm AP");
-        return Qt.formatTime(Services.clock.now, f);
-    }
-    readonly property string dateText: Qt.formatDate(Services.clock.now, ShellSettings.clockDateFormat || "ddd d MMM")
     readonly property string spokenStatus: {
         const n = Services.notifications;
-        return [Services.clock.longDate + ", " + timeText,
+        return [Services.clock.longDate + ", " + clock.timeText,
                 Status.summary(Services.network, Services.bluetooth, Services.audio, Services.power, Services.keyboard),
                 n.dnd ? qsTr("Do not disturb is on")
                 : n.count > 0 ? qsTr("%n notification(s)", "", n.count) : qsTr("No notifications")].join("; ");
@@ -78,80 +72,15 @@ PanelButton {
         }
     }
 
-    // ---- OSD state ------------------------------------------------------------
-    QtObject {
+    TrayOsd {
         id: osd
+        timeoutMs: tray.osdTimeoutMs
+        // Accessible.announce() is Qt 6.8+; guarded.
+        onAnnounce: text => {
+            if (typeof tray.Accessible.announce === "function") tray.Accessible.announce(text);
+        }
+    }
 
-        property string kind: ""
-        property real value: 0
-        property bool showing: false
-        property bool animate: false   // level glides only between requests
-
-        readonly property bool isLevel: kind === "volume" || kind === "brightness" || kind === "mic"
-        readonly property bool isOn: value >= 0.5
-        readonly property bool muted: (kind === "volume" && (Services.audio.muted || value <= 0))
-                                      || (kind === "mic" && (Services.audio.micMuted || value <= 0))
-        readonly property string iconName: {
-            switch (kind) {
-            case "volume":
-                return muted ? "volume-x" : value < 0.34 ? "volume" : value < 0.67 ? "volume-1" : "volume-2";
-            case "brightness": return value < 0.5 ? "sun-dim" : "sun";
-            case "mic": return muted ? "mic-off" : "mic";
-            case "caps": return isOn ? "arrow-big-up-dash" : "arrow-big-up";
-            case "layout": return "keyboard";
-            case "airplane": return "plane";
-            case "mode": return "layout-dashboard";
-            }
-            return "";
-        }
-        readonly property string label: {
-            switch (kind) {
-            case "volume": return qsTr("Volume");
-            case "brightness": return qsTr("Brightness");
-            case "mic": return qsTr("Microphone");
-            case "caps": return isOn ? qsTr("Caps Lock on") : qsTr("Caps Lock off");
-            case "layout": return Services.keyboard.current.toUpperCase();
-            case "airplane": return isOn ? qsTr("Airplane mode on") : qsTr("Airplane mode off");
-            case "mode": {
-                const m = ShellState.mode;
-                return qsTr("%1 mode").arg(m.charAt(0).toUpperCase() + m.slice(1));
-            }
-            }
-            return "";
-        }
-        readonly property string percentText: Math.round(value * 100) + "%"
-        readonly property string spoken: isLevel
-            ? (muted ? qsTr("%1 muted").arg(label) : label + " " + percentText)
-            : kind === "layout" ? qsTr("Keyboard layout %1").arg(label) : label
-
-        function show(k, v) {
-            animate = showing && k === kind;
-            kind = k;
-            value = Math.max(0, Math.min(1.5, Number(v) || 0));
-            showing = true;
-            hideTimer.restart();
-            announceTimer.restart();
-        }
-    }
-    Connections {
-        target: Services.osd
-        function onRequested(kind, value) { osd.show(kind, value); }
-    }
-    Timer {
-        id: hideTimer
-        interval: tray.osdTimeoutMs
-        onTriggered: osd.showing = false
-    }
-    Timer {
-        // Debounced, so holding a volume key doesn't flood the screen reader.
-        id: announceTimer
-        interval: 250
-        onTriggered: {
-            // Accessible.announce() is Qt 6.8+; guarded.
-            if (typeof tray.Accessible.announce === "function")
-                tray.Accessible.announce(osd.spoken);
-        }
-    }
 
     contentItem: Item {
         id: stage
@@ -161,7 +90,7 @@ PanelButton {
         property real w: target
         Behavior on w {
             enabled: tray._ready && !Theme.reduceMotion
-            SpringAnimation { spring: Theme.liquidSpring; damping: Theme.liquidDamping; mass: Theme.liquidMass; epsilon: Theme.springEpsilon }
+            LiquidSpring { epsilon: Theme.springEpsilon }
         }
 
         implicitWidth: Math.max(0, w)
@@ -247,68 +176,14 @@ PanelButton {
                 }
             }
 
-            // -- clock: time over date ----------------------------------------------
-            Item {
+            TrayClock {
                 id: clock
                 objectName: "clock"
                 anchors.verticalCenter: parent.verticalCenter
-                implicitWidth: Math.ceil(Math.max(timeLabel.implicitWidth, dateLabel.visible ? dateLabel.implicitWidth : 0))
-                                + (badge.visible ? badge.width + 3 : 0)
-                implicitHeight: clockCol.implicitHeight
-                width: implicitWidth
-                height: implicitHeight
-
-                Column {
-                    id: clockCol
-                    anchors.right: parent.right
-                    anchors.rightMargin: badge.visible ? badge.width + 3 : 0
-                    spacing: -1
-                    Text {
-                        id: timeLabel
-                        anchors.right: parent.right
-                        text: tray.timeText
-                        font: Theme.typeLabelTnum
-                        color: Theme.text
-                        textFormat: Text.PlainText
-                        Accessible.ignored: true
-                    }
-                    Text {
-                        id: dateLabel
-                        anchors.right: parent.right
-                        visible: ShellSettings.clockShowDate && tray.height >= 32
-                        text: tray.dateText
-                        font: Theme.typeCaption
-                        color: Theme.textMuted
-                        textFormat: Text.PlainText
-                        Accessible.ignored: true
-                    }
-                }
-                // Notifications waiting: an accent dot. Do not disturb: a
-                // slashed bell. Shape, not color alone (the name says it too).
-                Item {
-                    id: badge
-                    anchors.right: parent.right
-                    anchors.top: clockCol.top
-                    anchors.topMargin: 2
-                    width: Services.notifications.dnd ? 12 : 6
-                    height: width
-                    visible: tray._notified || Services.notifications.dnd
-                    Rectangle {
-                        anchors.fill: parent
-                        visible: !Services.notifications.dnd
-                        radius: width / 2
-                        color: Theme.focusRing
-                        antialiasing: true
-                    }
-                    Icon {
-                        visible: Services.notifications.dnd
-                        name: "bell-off"
-                        size: 12
-                        color: Theme.textMuted
-                    }
-                }
+                showDate: tray.height >= 32
             }
         }
+
 
         // -- OSD ------------------------------------------------------------------
         Row {
