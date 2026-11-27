@@ -1,6 +1,6 @@
 # Btrfs layout (planned for the Phase 1 installer)
 
-> Status: **Plan** · Written in Phase 0, implemented by the installer in Phase 1 · Decision: [ADR-009](../DECISIONS.md) · Spec: [system-base §Filesystem layout](../specs/system-base.md)
+> Status: **Plan** · Written in Phase 0, implemented by the installer in Phase 1 · Spec: [system-base §Filesystem layout](../specs/system-base.md)
 
 Nothing here exists on disk yet; the live ISO only ships `btrfs-progs` and `snapper`. This is what the installer (Calamares `partition`, `mount`, `fstab` and our post-install job) must produce.
 
@@ -25,7 +25,7 @@ All subvolumes are created flat, directly under the top-level subvolume (id 5), 
 | `@var_log` | `/var/log` | no | Logs survive a rollback, so you can still read why the broken system broke |
 | `@cache` | `/var/cache` | no | apt's `.deb` cache and other caches: large, rebuildable, pointless to snapshot |
 
-ADR-009 fixes these five. The system-base spec adds two more that the installer should create alongside them:
+These five are fixed. The system-base spec adds two more that the installer should create alongside them:
 
 | Subvolume | Mount point | Snapshotted | Why |
 |---|---|---|---|
