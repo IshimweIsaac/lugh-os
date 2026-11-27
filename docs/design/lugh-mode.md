@@ -1,6 +1,6 @@
 # Lugh mode — design language v2 ("Liquid")
 
-> Status: **Accepted** (ADR-028) · Applies to `lugh-shell` in **Lugh mode**. The later *Mac-like* and *Windows-like* modes get their own layouts; Lugh mode moved from top islands + dock to one bottom panel (see §1).
+> Status: **Accepted** (ADR-028) · Applies to `lugh-shell` in **Lugh mode**; it overrides [DESIGN-SYSTEM](../DESIGN-SYSTEM.md) §8 for this mode. Tokens and states otherwise follow DESIGN-SYSTEM.
 
 Lugh mode is its own desktop, not a copy. Three ideas carry it.
 
@@ -53,9 +53,8 @@ Show the icon and the state; reveal detail only when asked.
 - **Window title bars:** apps that leave the frame to the compositor (foot, kitty, mpv, Qt, X11 apps) get Lugh's compact 26 px bar (Inter 10, theme colours, buttons on the right in the Customize → Windows order). GTK, libadwaita and Firefox keep their own header bars, compacted by Lugh's `gtk.css`; no window ever gets two bars.
 - **Lock / greeter:** the password field is a floating glass capsule; the clock is the hero.
 
-## Accessibility (unchanged rules, restated because icons carry more)
+## Accessibility for icon-first controls
 
 - Every icon-only control has an accessible name with its state, a tooltip, and a 32 px+ hit target (toggles are 48).
 - State is never color alone: on-toggles also change the icon (e.g. `wifi` → `wifi-off`) or carry a check tick.
 - Focus ring on every panel button, tile, chip and row. Full keyboard path: Tab between groups, arrows inside a grid or list, Enter/Space to act, → to open a drawer, Esc to close a drawer then the panel.
-- Contrast is enforced by `scripts/check-contrast.py`.
