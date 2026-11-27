@@ -22,7 +22,7 @@ ExecStart=/usr/bin/lugh-shell
 # Restart on any exit except `systemctl stop`, including a plain `kill`
 # (SIGTERM counts as a clean exit for on-failure). 200 ms back-off keeps the
 # gap under 1 s (Phase 1 acceptance #13). Apps live in their own scopes
-# (ADR-015) and are unaffected.
+# and are unaffected.
 Restart=always
 RestartSec=200ms
 TimeoutStopSec=5s
