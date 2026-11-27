@@ -1,6 +1,6 @@
 # Lugh Store — Spec
 
-> Status: **Draft** · Owner phase: **3** · Related ADRs: ADR-003, ADR-007, ADR-009, ADR-011, ADR-013, ADR-016, ADR-018, ADR-019
+> Status: **Draft** · Owner phase: **3**
 
 ## Purpose
 
@@ -14,7 +14,7 @@ One place to find, install, update and remove software from apt (Debian + Lugh),
 | ID | Requirement |
 |---|---|
 | FR-1 | Pages: Home (featured, collections), Categories, Search, Installed, Updates, Windows apps. |
-| FR-2 | Sources: apt via PackageKit, Flatpak via libflatpak, Bridge via `lugh-bridged` (ADR-019). |
+| FR-2 | Sources: apt via PackageKit, Flatpak via libflatpak, Bridge via `lugh-bridged`. |
 | FR-3 | An app in several sources is one listing with a recommended source and a Source picker. |
 | FR-4 | Windows-aware search through `alternatives.toml`. |
 | FR-5 | `.exe` / `.msi` / `.lnk` open the "Run Windows app" flow. |
@@ -57,7 +57,7 @@ lugh-updated (root, timer + on demand): apt / flatpak / fwupd / bridge update di
 5. Flathub unverified, labelled "Community package".
 6. Bridge recipe, only when no native version exists or the user picks "Windows version".
 
-Firefox always comes from Mozilla's apt repo (ADR-011). Preferences offer "Prefer Flatpak" / "Prefer system packages".
+Firefox always comes from Mozilla's apt repo. Preferences offer "Prefer Flatpak" / "Prefer system packages".
 
 ## `alternatives.toml`
 
