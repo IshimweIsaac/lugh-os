@@ -66,7 +66,7 @@ Each significant decision is a short ADR. To change one, add a new ADR that supe
 **Accepted**, 2026-11-08. UI font Inter, monospace JetBrains Mono, Noto as fallback (scripts and emoji).
 
 ## ADR-022: License
-**Proposed.** GPL-3.0-or-later for Lugh apps and daemons (matches Calamares and Qt's GPL; Smithay's MIT is compatible). Awaiting the founder's confirmation.
+**Accepted**, 2026-11-27. GPL-3.0-or-later for Lugh apps and daemons (matches Calamares and Qt's GPL; Smithay's MIT is compatible).
 
 ## ADR-023: firewalld, default-deny inbound
 **Accepted**, 2026-11-08. Zone `lugh-public` denies inbound except DHCPv6 client and mDNS; a "Home" profile in Settings opens LAN sharing. Rejected ufw: no D-Bus API, no per-connection zones. Details: [specs/system-base.md](specs/system-base.md).
