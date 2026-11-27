@@ -107,7 +107,7 @@ Notes on the misses:
 
 ## Known limitations
 
-- **Lock screen security (ADR-029).** The lock is the shell's own overlay
+- **Lock screen security.** The lock is the shell's own overlay
   surface with PAM, not `ext-session-lock-v1`. When the shell crashes while
   locked, the desktop is visible until systemd restarts it (1.2–1.9 s in the
   VM) and it comes back locked. Do not rely on it against someone with access
