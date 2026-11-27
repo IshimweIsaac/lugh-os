@@ -13,7 +13,7 @@ The visual and interaction language for every Lugh surface, implemented as the Q
 
 ## 2. Color
 
-Default theme: **Light** (ADR-010). All text pairs meet WCAG AA, with measured ratios in brackets.
+Default theme: **Light**. All text pairs meet WCAG AA, with measured ratios in brackets.
 
 ### 2.1 Light
 | Token | Hex | Use |
@@ -111,7 +111,7 @@ Tabular numerals (`tnum`) are used in Tasks, clocks and anywhere numbers update 
 
 ## 8. The three desktop modes
 
-**Lugh** (default) follows its own design language, [design/lugh-mode.md](design/lugh-mode.md) (ADR-028). The other modes are planned:
+**Lugh** (default) follows its own design language, [design/lugh-mode.md](design/lugh-mode.md). The other modes are planned:
 
 | | **Mac-like** | **Classic** (Windows-like) | **Focus** |
 |---|---|---|---|
@@ -124,7 +124,7 @@ Tabular numerals (`tnum`) are used in Tasks, clocks and anywhere numbers update 
 
 ## 9. Brand assets
 
-The logo lives in `branding/logo/` as SVG sources; `make brand-assets` renders the PNGs (GRUB, Plymouth, icons). Its sun amber `#EE9A2E` belongs to the art and is not the UI `accent` (ADR-025). Logo, wordmark and lockup each have light, dark and mono variants; see `branding/logo/README.md`.
+The logo lives in `branding/logo/` as SVG sources; `make brand-assets` renders the PNGs (GRUB, Plymouth, icons). Its sun amber `#EE9A2E` belongs to the art and is not the UI `accent`. Logo, wordmark and lockup each have light, dark and mono variants; see `branding/logo/README.md`.
 
 ## 10. Accessibility
 
