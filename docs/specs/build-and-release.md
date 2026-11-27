@@ -1,6 +1,6 @@
 # Build & Release — Spec
 
-> Status: **Draft** (Phase 0 parts implemented: ISO, debs, local repo, boot test, CI) · Owner phase: **0** (and every phase after it) · Related ADRs: ADR-002, ADR-003, ADR-005, ADR-006, ADR-007, ADR-022
+> Status: **Draft** (Phase 0 parts implemented: ISO, debs, local repo, boot test, CI) · Owner phase: **0** (and every phase after it)
 
 ## Purpose
 
@@ -10,9 +10,9 @@ How source becomes a signed ISO and signed apt packages: build entry points, pac
 
 | ID | Requirement |
 |---|---|
-| FR-1 | `make iso` on a clean checkout builds a bootable hybrid ISO (UEFI + BIOS) with live-build (ADR-002). |
+| FR-1 | `make iso` on a clean checkout builds a bootable hybrid ISO (UEFI + BIOS) with live-build. |
 | FR-2 | Every Lugh component builds into a `.deb` from `packaging/<pkg>/debian/`, without network during the build. |
-| FR-3 | Packages publish to a signed apt repo with channels dev, beta, stable (ADR-003). |
+| FR-3 | Packages publish to a signed apt repo with channels dev, beta, stable. |
 | FR-4 | CI on every PR: lint, tests, package build; ISO build + QEMU boot test when packaging, `iso/` or branding change. |
 | FR-5 | Performance harness on `main` fails on budget breaches. |
 | FR-6 | Releases publish the ISO, `SHA256SUMS`, a detached signature, the package manifest and release notes. |
