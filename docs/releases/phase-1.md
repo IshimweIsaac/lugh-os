@@ -48,23 +48,13 @@ nothing is installed to disk, because there is no installer yet.
 QEMU 8.2 with KVM, UEFI, 4 GB RAM, 4 vCPUs, 1280×800, on the final ISO from a
 cold boot. All 29 steps pass in both graphics modes:
 
-| Step | virgl (host Intel UHD 630) | llvmpipe (software) |
-|---|---|---|
-| Boot to desktop through autologin | pass | pass |
-| User session, `lugh-shell.service`, `space.lugh.Shell1`, bar/dock/wallpaper layers | pass | pass |
-| Super+Space launcher, typing `fire` finds Firefox, Esc closes | pass | pass |
-| Super+C control center, Esc closes | pass | pass |
-| Super+N calendar + notifications | pass | pass |
-| `notify-send` shows a toast | pass | pass |
-| Super+L locks; `SIGKILL` of the shell while locked comes back locked | pass | pass |
-| Wrong password stays locked ("Wrong password. Try again."); right password unlocks | pass | pass |
-| Ctrl+Alt+T opens foot in an `app-lugh-*` scope | pass | pass |
-| Launcher + Enter starts Firefox in an `app-lugh-*` scope | pass | pass |
-| Volume key changes the volume (40 % → 30 %) and shows the OSD | pass | pass |
-| `SIGKILL` of the shell: it comes back, foot and Firefox keep running | pass | pass |
-| No QML errors in the shell's journal | pass | pass |
-| Log out shows `lugh-greeter` (cage, user `_greetd`) | pass | pass |
-| Typing the password at the greeter logs in again | pass | pass |
+Covered: autologin to the desktop; session, `lugh-shell.service` and
+`space.lugh.Shell1`; launcher (Super+Space, finds Firefox), control center
+(Super+C), calendar and notifications (Super+N); `notify-send` toast; lock
+(Super+L), wrong and right password, and a shell `SIGKILL` while locked comes
+back locked; foot (Ctrl+Alt+T) and Firefox each in an `app-lugh-*` scope;
+volume key and OSD; shell `SIGKILL` with apps open; no QML errors in the
+journal; log out to `lugh-greeter` and log back in.
 
 Screenshots: `out/vm-shots/` (virgl) and `out/vm-shots-software/` (llvmpipe).
 `make test-boot` also passes: the ISO boots under UEFI (20.2 s), UEFI with
