@@ -20,13 +20,8 @@ case "${1:-}" in
   *) echo "usage: $0 [--verify]" >&2; exit 2 ;;
 esac
 
-engine="${CONTAINER_ENGINE:-$(command -v podman >/dev/null 2>&1 && echo podman || echo docker)}"
-image="localhost/lugh-hello-env:$(sha256sum tests/toolchain/Containerfile | cut -c1-12)"
-"$engine" image inspect "$image" >/dev/null 2>&1 ||
-  "$engine" build -t "$image" -f tests/toolchain/Containerfile tests/toolchain
-
-# Rootless podman maps container root to the host user; docker does not.
-if [[ "$engine" == podman && "$(id -u)" != 0 ]]; then owner=0:0; else owner="$(id -u):$(id -g)"; fi
+# shellcheck source=scripts/lib/hello-env.sh
+source "$root/scripts/lib/hello-env.sh"
 
 mkdir -p out/bin
 # shellcheck disable=SC2016  # the script expands inside the container
