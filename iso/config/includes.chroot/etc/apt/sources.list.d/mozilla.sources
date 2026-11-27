@@ -1,4 +1,4 @@
-# Mozilla's APT repo (ADR-011): firefox from packages.mozilla.org, pinned to
+# Mozilla's APT repo: firefox from packages.mozilla.org, pinned to
 # priority 1000 by /etc/apt/preferences.d/mozilla.
 #
 # Shipped through includes.chroot rather than config/archives/*.list.binary:
