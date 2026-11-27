@@ -1,179 +1,87 @@
 # Phase 6 — Windows Setup (`LughSetup.exe`)
 
-> Status: Draft · Size: L · Depends on: Phase 1 (installer), Phase 3 (stable ISO + Lughfile restore); R&D may start earlier · Specs: [../specs/windows-setup.md](../specs/windows-setup.md), [../specs/installer.md](../specs/installer.md), [../specs/system-base.md](../specs/system-base.md) · ADRs: ADR-008, ADR-009
+> Status: **Draft** · Size: **L** · Depends on: Phase 1 (installer), Phase 3 (stable ISO, Lughfile restore); R&D may start earlier · Specs: [windows-setup](../specs/windows-setup.md), [installer](../specs/installer.md), [system-base](../specs/system-base.md) · Decisions: ADR-006, 008, 009
 
 ## Goal
 
-A Windows user downloads `LughSetup.exe`, clicks **Install Lugh**, picks how much space to give it, and the PC reboots into an unattended install. It then comes back to a working dual-boot system (a GRUB menu offering Lugh and Windows) with no USB stick, no BIOS menus and no manual partitioning. Advanced users can set sizes manually, replace Windows entirely, or write a USB stick instead.
+A Windows user runs `LughSetup.exe`, clicks **Install Lugh**, picks how much space to give it, and the PC reboots into an unattended install that ends in a working dual boot (GRUB offers Lugh and Windows). No USB stick, no firmware menus, no manual partitioning. Advanced users can set sizes, replace Windows, or write a USB stick instead.
 
 ## Scope
 
-**In**
-- A signed Windows app (Rust + QML via cxx-qt, ADR-006) for Windows 10 22H2 and Windows 11, x64.
-- Pre-flight checks: UEFI, Secure Boot state, BitLocker, Fast Startup/hibernation, free and shrinkable space, Windows version, power source, and pending Windows updates.
-- Download with resume, SHA256 + signature verification, or use a local ISO.
-- Shrinking the Windows partition, creating a temporary installer partition, placing boot files on the ESP, and a one-time boot entry.
-- Handoff to an **unattended Calamares preset** (answers file).
-- Post-install cleanup: remove the installer partition, extend the Lugh root, and set up a GRUB dual-boot menu with Windows (os-prober).
-- Rollback/uninstall path from Windows (a "Remove Lugh" tool).
-- Advanced mode: manual sizes, replace Windows entirely, or write a bootable USB.
-- No telemetry. Not even anonymous counts unless the user opts in during Phase 7 crash reporting, and never from Setup itself.
+**In:** a signed Windows app (Rust + QML, ADR-006) for Windows 10 22H2 and 11 on x64; pre-flight checks; verified download or local ISO; shrink C:, temporary installer partition, boot files in `\EFI\lugh\`, one-time boot entry; unattended Calamares preset; first-boot cleanup; **Remove Lugh** from Windows; Advanced mode; no telemetry from Setup, ever.
 
-**Out (deferred)**
-- Legacy BIOS/MBR systems (Setup refuses and points to the USB route).
-- ARM64 Windows devices.
-- Installing onto a second physical disk automatically (it's offered only in Advanced, as a target choice).
-- Migrating Windows user files or settings into Lugh (a future "Bring my files" feature).
+**Out:** legacy BIOS/MBR (refused, USB route offered); ARM64; automatic install to a second disk (Advanced only); migrating Windows files and settings.
 
-## User flow (Express)
+## Express flow
 
-```
-Welcome ─▶ Checks (auto-fix offers) ─▶ Space slider (default: 64 GB or 30% free, min 40 GB)
-        ─▶ Profile (Minimal/Standard/Gaming/Developer) + user name + password + optional Lughfile URL
-        ─▶ Summary + "Your BitLocker recovery key" confirmation (if BitLocker is on)
-        ─▶ Download/verify ─▶ Prepare disk ─▶ Reboot ─▶ Unattended install (progress UI) ─▶ Lugh first boot
-```
+Welcome → checks (with offered fixes) → space slider (default 64 GB or 30 % of free space, min 40 GB) → profile, user, password, optional Lughfile URL → summary with BitLocker recovery-key confirmation → download/verify → prepare disk → reboot → unattended install → Lugh first boot.
 
 ## Deliverables
 
-| Deliverable | Path in repo | Package / artifact |
+| Deliverable | Path | Artifact |
 |---|---|---|
-| Setup app (UI + engine) | `windows-setup/app/` | `LughSetup.exe` (signed) |
-| Disk/boot engine (Rust library: checks, shrink, partition, ESP, bcdedit) | `windows-setup/engine/` | linked into `LughSetup.exe` |
-| Remove-Lugh tool | `windows-setup/uninstall/` | `LughRemove.exe` (signed) or a mode of Setup |
-| Answers preset format and writer | `windows-setup/engine/src/answers.rs` + `installer/presets/schema.toml` | n/a |
-| Calamares unattended module and preset loader | `installer/modules/lughpreset/` | `lugh-calamares-config` |
-| Post-install cleanup service (remove installer partition, grow root) | `packaging/installer/lugh-firstboot-cleanup.service` + script | `lugh-installer-firstboot` |
-| GRUB dual-boot config (os-prober enabled, Windows entry naming) | `packaging/installer/grub.d/` | `lugh-branding` |
-| Code-signing and release pipeline | `.github/workflows/windows-setup.yml` | CI |
+| Setup app and disk/boot engine | `windows-setup/` | `LughSetup.exe` (signed) |
+| Remove-Lugh tool | `windows-setup/` | `LughRemove.exe` or a Setup mode |
+| Answers preset schema + Calamares preset module | `installer/` | `lugh-calamares-config` |
+| First-boot cleanup service, GRUB dual-boot config | `packaging/` | `lugh-installer-firstboot`, `lugh-branding` |
+| Signing and release pipeline | `.github/workflows/` | CI |
 
-## Work breakdown
+## Work
 
-### 1. Pre-flight checks (`engine/checks`)
-- [ ] **Firmware**: UEFI versus legacy (`GetFirmwareType`). Legacy → refuse with USB guidance.
-- [ ] **Secure Boot**: read state (`Confirm-SecureBootUEFI` / registry). On or off are both fine, since Debian's signed shim is used. Record it for the summary.
-- [ ] **BitLocker**: query WMI `Win32_EncryptableVolume` (`root\CIMV2\Security\MicrosoftVolumeEncryption`), with a fallback to `manage-bde -status`. If it's on: require the user to confirm they have their recovery key (show where to find it: account.microsoft.com/devices/recoverykey, or a printout). Plan `Suspend-BitLocker -RebootCount 2` before rebooting.
-- [ ] **Fast Startup / hibernation**: detect `HiberbootEnabled` and the hiberfile. Offer a one-click fix (`powercfg /h off`) and explain that NTFS must be cleanly closed.
-- [ ] **Space**: free space on C:, and `Get-PartitionSupportedSize` for the real shrink limit (unmovable files). If the limit is too small, suggest Disk Cleanup, disabling the pagefile or System Restore temporarily, then re-check.
-- [ ] **Windows version**: Windows 10 22H2+ or Windows 11. Show S-mode and Windows-on-ARM as unsupported.
-- [ ] **Power**: laptops must be on AC (re-checked right before disk operations).
-- [ ] **Pending updates / reboot required**: ask the user to finish Windows Update first (Windows rewrites boot entries during updates).
-- [ ] **Disk health**: SMART status via `MSFT_PhysicalDisk` HealthStatus. Refuse on "Unhealthy".
-- [ ] **Storage controller**: detect Intel RST/VMD RAID mode (Linux can't see the disk). Refuse with a guide.
+Engine details, the answers schema and the exact Windows APIs: [windows-setup spec](../specs/windows-setup.md).
 
-### 2. Image acquisition
-- [ ] HTTPS download from the release mirror list, chunked with resume (HTTP Range).
-- [ ] Verify SHA256 against a signed manifest (minisign or GPG; key pinned in Setup) before anything touches the disk.
-- [ ] "Use an ISO I already have": same verification.
-- [ ] Cache in `%ProgramData%\Lugh\` and delete it after success.
-
-### 3. Disk preparation (`engine/disk`)
-- [ ] Create a System Restore point (if enabled), and log every planned operation to `%ProgramData%\Lugh\setup.log` before executing.
-- [ ] Shrink C: through the Windows Storage Management API (`MSFT_Partition.Resize`, the same backend as the PowerShell `Resize-Partition` cmdlet), with VDS as a fallback.
-- [ ] In the freed space, create:
-  - the **installer partition** (FAT32, about 6 GB, label `LUGH-SETUP`), containing the extracted ISO + `lugh-answers.toml`;
-  - leave the rest **unallocated**. Calamares creates the Btrfs root (ADR-009) in it during the unattended install.
-- [ ] Mount the ESP (`mountvol S: /s`), copy `shimx64.efi`, `grubx64.efi`, `mmx64.efi` and a small `grub.cfg` that chain-loads the installer partition into `\EFI\lugh\`. Never touch `\EFI\Microsoft\`.
-- [ ] Boot entry: `bcdedit /copy {bootmgr} /d "Lugh Setup"` → `bcdedit /set {new} path \EFI\lugh\shimx64.efi` → `bcdedit /set {fwbootmgr} bootsequence {new}` (one-time boot). Windows stays the default.
-- [ ] `Suspend-BitLocker -MountPoint C: -RebootCount 2` (when BitLocker is on), right before the reboot.
-- [ ] Every step is undoable. Keep an operation journal so a failure at step N rolls back steps N-1…1.
-
-### 4. Answers preset and unattended install
-- [ ] `lugh-answers.toml` schema: target (unallocated region by disk GUID + offset), filesystem, profile, locale, keyboard, timezone (from Windows), user name, **password hash** (yescrypt, never plaintext), hostname, optional Lughfile URL, encryption choice, and a "dual-boot" flag.
-- [ ] The answers file is deleted from the installer partition as soon as Calamares reads it.
-- [ ] `installer/modules/lughpreset`: loads the preset, pre-fills every Calamares module, skips the UI pages, and shows a single progress screen with the Lugh branding.
-- [ ] Partition module: create the Btrfs root (and optional LUKS) in the unallocated region only. The installer partition is left untouched during the install.
-- [ ] Bootloader: install GRUB to `\EFI\lugh\` (replacing the Setup chainloader), enable `os-prober`, name the entry "Windows" (not "Windows Boot Manager (on /dev/nvme0n1p1)"), and set the GRUB timeout to 5 s.
-- [ ] Firmware boot order: put `Lugh` first (efibootmgr). Windows is reachable through GRUB.
-- [ ] On failure: write logs to the installer partition, restore the firmware boot order so Windows boots next, and show "Installation failed — your Windows is untouched" with a log link. Setup reads the logs when Windows starts again.
-
-### 5. First boot cleanup (`lugh-firstboot-cleanup.service`)
-- [ ] Delete the `LUGH-SETUP` partition.
-- [ ] Grow the Lugh root over the freed space (when adjacent; otherwise add it as a Btrfs device or leave it, documented).
-- [ ] Remove the leftover `Lugh Setup` BCD entry through a tiny Windows-side scheduled task created by Setup that runs once at the next Windows logon (Linux doesn't edit BCD).
-- [ ] Show a Welcome notification: "Windows is still here — pick it from the boot menu."
-
-### 6. Remove Lugh (rollback/uninstall)
-- [ ] From Windows: delete the Lugh partitions, extend C: back, remove `\EFI\lugh\` and the firmware/BCD entries, and make Windows Boot Manager first again.
-- [ ] Refuse if a Lugh partition holds the only copy of user data without an explicit confirmation (show its size).
-- [ ] Before the reboot, the "Undo setup" path reverts the operation journal.
-
-### 7. Advanced mode
-- [ ] Manual sizes for the Lugh root (and an optional separate `/home`), filesystem choice (Btrfs/ext4), and LUKS encryption.
-- [ ] Choose a target disk (a second internal disk).
-- [ ] **Replace Windows entirely**: needs typing the disk name plus a 10-second hold-to-confirm, and shows exactly what will be erased. BitLocker keys warning again.
-- [ ] **Write a bootable USB instead**: raw-write the ISO to a selected removable drive (with verification read-back).
-- [ ] "Just reboot into the live session" (try without installing).
-
-### 8. App, signing and distribution
-- [ ] UI in QML with LughUI components (DESIGN-SYSTEM), light theme default, keyboard-accessible, and screen reader support through Qt UIA.
-- [ ] Runs elevated (manifest `requireAdministrator`), explaining up front why admin is needed.
-- [ ] Authenticode signing with an EV or OV code-signing certificate (to reduce SmartScreen warnings). Timestamped.
-- [ ] Single-file distribution, with a size target ≤ 40 MB (Qt static or deploy-bundled).
-- [ ] Localized from day one (en, rw, fr, sw), using the same string pipeline as Phase 7.
+1. **Pre-flight checks:** UEFI (legacy refused); Secure Boot state (on or off both fine, Debian's signed shim is used); BitLocker (recovery-key confirmation, suspend for two reboots); Fast Startup and hibernation (one-click off); real shrink limit with cleanup guidance; Windows version and S-mode; AC power; pending updates; disk health; Intel RST/VMD RAID mode (refused with a guide).
+2. **Image:** resumable HTTPS download; SHA256 against a signed manifest with a pinned key before any disk change; same check for a local ISO; cache removed after success.
+3. **Disk preparation:** restore point and a written journal of every planned step; shrink C: through the Storage Management API; a ~6 GB FAT32 `LUGH-SETUP` partition holding the ISO contents and `lugh-answers.toml`; the rest left unallocated for Calamares; shim + GRUB chainloader in `\EFI\lugh\` (never touch `\EFI\Microsoft\`); one-time `bcdedit` boot entry, Windows stays default; every step undoable from the journal.
+4. **Unattended install:** answers hold the target region, profile, locale, keyboard, timezone, user, a yescrypt password hash (never plaintext), optional Lughfile URL, encryption and dual-boot flag; the file is deleted once read; the preset module skips all pages and shows one progress screen; Btrfs (optional LUKS) only in the unallocated region; GRUB with os-prober, entry named "Windows", 5 s timeout; on failure, logs are kept, Windows boots next, and Setup shows them.
+5. **First boot:** delete `LUGH-SETUP`, grow the root when adjacent, a one-shot Windows task removes the leftover BCD entry, a notification says Windows is still in the boot menu.
+6. **Remove Lugh:** delete Lugh partitions, extend C:, remove `\EFI\lugh\` and boot entries, restore Windows Boot Manager first; confirm when a Lugh partition holds user data.
+7. **Advanced:** manual sizes, separate `/home`, Btrfs or ext4, LUKS, second disk; **Replace Windows** behind typing the disk name and a hold-to-confirm; write a USB stick with read-back verification; boot the live session to try.
+8. **App and release:** LughUI, keyboard and screen-reader accessible; runs elevated with an up-front explanation; Authenticode-signed and timestamped; single file ≤ 40 MB; localised in en, rw, fr, sw from day one.
 
 ## Acceptance criteria
 
-1. On a Windows 11 laptop with BitLocker on, Secure Boot on and Fast Startup on: Setup detects all three, fixes Fast Startup with consent, suspends BitLocker, and finishes a dual-boot install without a BitLocker recovery prompt on the next Windows boot.
-2. From clicking **Install** to the Lugh desktop takes ≤ 20 minutes on an NVMe SSD with a 100 Mbps connection (≤ 12 minutes with a local ISO).
-3. After install, GRUB shows "Lugh" and "Windows", and Windows boots and works normally (Windows Update, BitLocker resumed).
-4. The installer partition is gone and its space has been merged into Lugh after first boot.
-5. Pulling the power during the "Prepare disk" step, then restarting, still leaves a bootable Windows. Setup offers to resume or undo.
-6. A failed unattended install returns to Windows with logs and a clear message. The Windows partition is untouched.
-7. **Remove Lugh** restores the original partition size and boot order, and leaves no `\EFI\lugh\` behind.
-8. A tampered ISO (one byte changed) is rejected before any disk change.
-9. Systems with legacy BIOS, RST RAID mode, S-mode, ARM64 or unhealthy disks are refused with a specific, readable reason and a next step.
-10. Setup sends no network requests except to the release mirrors (verified with a packet capture).
+1. Windows 11 with BitLocker, Secure Boot and Fast Startup on: Setup detects all three, fixes Fast Startup with consent, and finishes a dual boot with no BitLocker recovery prompt afterwards.
+2. **Install** → Lugh desktop in ≤ 20 min on NVMe with 100 Mbps (≤ 12 min with a local ISO).
+3. GRUB shows "Lugh" and "Windows"; Windows works normally with BitLocker resumed.
+4. After first boot the installer partition is gone and its space belongs to Lugh.
+5. Power loss during "Prepare disk" still leaves a bootable Windows; Setup offers resume or undo.
+6. A failed unattended install returns to Windows with logs; Windows is untouched.
+7. **Remove Lugh** restores the partition size and boot order and leaves no `\EFI\lugh\`.
+8. A tampered ISO is rejected before any disk change.
+9. Legacy BIOS, RST RAID, S-mode, ARM64 and unhealthy disks are refused with a specific reason and next step.
+10. Setup only contacts the release mirrors (packet capture).
 
 ## Testing
 
-**Automated**
-- Windows VMs (Hyper-V Gen2 and QEMU/OVMF with `swtpm` for TPM + Secure Boot) in CI: Windows 10 22H2 and 11, BitLocker on/off, Fast Startup on/off. Full Express flow, scripted through UI Automation.
-- Fault injection: kill Setup or reset the VM at every journal step, then assert Windows still boots and the rollback succeeds.
-- Answers-preset round trip: generate → Calamares loads → install in QEMU → assert profile packages, user, locale and timezone.
-
-**Unit**
-- Check logic with mocked WMI/registry results; the size-calculation rules; the BCD command builder; the operation journal and rollback ordering; the answers schema validation (no plaintext password ever serialized).
-
-**Manual checklist (real hardware, including OEM firmware quirks)**
-- [ ] Dell, HP, Lenovo and ASUS laptops, plus one desktop with an MSI/Gigabyte board.
-- [ ] A machine whose firmware ignores `bootsequence` (see risks), and confirm the fallback works.
-- [ ] A Windows update installed after Lugh: GRUB is still reachable, or the recovery guidance works.
-- [ ] SmartScreen behavior with the signed binary.
-- [ ] Narrator/NVDA pass through the Setup UI.
+- CI Windows VMs (OVMF + swtpm for TPM and Secure Boot): Windows 10 and 11, BitLocker and Fast Startup on/off, full Express flow through UI Automation.
+- Fault injection at every journal step: Windows must still boot and rollback must succeed.
+- Answers round trip: generate → Calamares → QEMU install → assert profile, user, locale, timezone.
+- Unit: checks with mocked WMI, size rules, BCD command builder, journal ordering, no plaintext password serialised.
+- Manual: Dell, HP, Lenovo, ASUS and one MSI/Gigabyte desktop; firmware that ignores `bootsequence`; a Windows update after install; SmartScreen; Narrator/NVDA.
 
 ## Performance budget
 
 | Metric | Budget |
 |---|---|
-| Setup cold start | ≤ 2 s to the first screen |
-| Pre-flight checks | ≤ 10 s total |
-| Disk preparation (shrink + partition + copy 6 GB) | ≤ 4 min on SSD |
-| Unattended install (Standard profile, local media) | ≤ 8 min on NVMe |
-| Setup binary size | ≤ 40 MB |
-| Setup memory use | ≤ 250 MB |
+| Cold start → first screen | ≤ 2 s |
+| Pre-flight checks | ≤ 10 s |
+| Disk preparation on SSD | ≤ 4 min |
+| Unattended install, Standard, local media, NVMe | ≤ 8 min |
+| Binary size / memory | ≤ 40 MB / ≤ 250 MB |
 
-## Risks & mitigations
+## Risks
 
-| Risk | Impact | Mitigation |
-|---|---|---|
-| OEM firmware ignores `bootsequence` / BCD `{fwbootmgr}` changes | Reboots straight back into Windows | Detect on the next Windows logon (Setup still installed, flag file present). Retry by setting Lugh first in `bootorder` temporarily (restored after install). Last resort: a guided "press F12 / F9" screen with a per-vendor key table |
-| BitLocker recovery prompt after boot changes | Locked-out, scared user | Mandatory recovery-key confirmation, `Suspend-BitLocker -RebootCount 2`, never modify `\EFI\Microsoft\`, and test on TPM-only and TPM+PIN setups |
-| Unmovable NTFS files limit the shrink | Not enough space | Show the real limit, guide through pagefile/hibernation/restore-point cleanup, and offer a second disk |
-| Windows updates rewrite the boot order (Windows Boot Manager first again) | Lugh "disappears" | Lugh first-boot service re-asserts order on each Lugh boot. Optional small Windows-side task to restore it. Document the F-key menu |
-| Data loss from a partitioning bug | Catastrophic for trust | Operation journal + rollback, a restore point, fault-injection CI, staged rollout (beta channel first), and Express never deletes partitions |
-| SmartScreen and antivirus flag an unsigned or new binary | Users can't run Setup | EV certificate, consistent publisher name, submit to Microsoft for analysis before release |
-| Secure Boot with a non-Debian-signed kernel | Boot failure | Only use Debian's signed shim/GRUB/kernel in Setup paths. Custom kernels need MOK enrollment, which is a USB/advanced flow ([../specs/system-base.md](../specs/system-base.md)) |
-| RST/VMD RAID mode | Linux can't see the disk | Detect and refuse with a guide; don't switch AHCI automatically (that can break Windows boot) |
+| Risk | Mitigation |
+|---|---|
+| Firmware ignores `bootsequence` | detect at next Windows logon; set Lugh first in `bootorder` temporarily; last resort a per-vendor boot-menu key guide |
+| BitLocker recovery prompt | mandatory key confirmation, suspend for two reboots, never touch `\EFI\Microsoft\`, test TPM-only and TPM+PIN |
+| Unmovable NTFS files limit the shrink | show the real limit, guide cleanup, offer a second disk |
+| Windows updates put its boot manager first | Lugh re-asserts order on boot; document the boot-menu key |
+| Partitioning bug loses data | journal + rollback, restore point, fault-injection CI, beta channel first; Express never deletes partitions |
+| SmartScreen flags a new binary | EV certificate, stable publisher name, submit to Microsoft |
+| Custom kernels under Secure Boot | Setup only uses Debian-signed shim, GRUB and kernel |
 
 ## Exit checklist
 
-- [ ] All acceptance criteria pass in the VM matrix and on at least four real OEM machines.
-- [ ] Fault-injection suite green in CI.
-- [ ] Signed release artifact published along with the signed manifest and checksums.
-- [ ] ISO builds in CI from a clean checkout, and the unattended preset path is covered by the QEMU boot test.
-- [ ] Setup UI follows DESIGN-SYSTEM.md, all states implemented (including every refusal and error state).
-- [ ] Engine and preset formats documented in [../specs/windows-setup.md](../specs/windows-setup.md). The Calamares preset module has unit tests.
-- [ ] Performance budgets above pass.
-- [ ] New decisions (signing provider, mirror host) added to DECISIONS.md.
-- [ ] Release note written in `docs/releases/phase-6.md`.
+Global definition of done ([ROADMAP](../ROADMAP.md)), plus: criteria pass in the VM matrix and on four real OEM machines; fault-injection suite green; signed binary, manifest and checksums published; engine and preset formats in the spec; ADRs for the signing provider and mirror host; `docs/releases/phase-6.md` written.
