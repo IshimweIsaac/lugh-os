@@ -36,6 +36,7 @@ use crate::config::DesktopConfig;
 
 pub mod appearance;
 pub mod apps;
+pub mod args;
 pub mod audio;
 pub mod bluetooth;
 pub mod display;
@@ -220,50 +221,6 @@ impl Service for StubService {
     }
 }
 
-/// Argument helpers for `Service::call` implementations.
-pub mod args {
-    use super::{CallError, Value};
-
-    fn missing(i: usize, want: &str) -> CallError {
-        CallError::BadArgs(format!("argument {i}: expected {want}"))
-    }
-    /// String at position `i`.
-    pub fn string(args: &[Value], i: usize) -> Result<String, CallError> {
-        args.get(i)
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-            .ok_or_else(|| missing(i, "a string"))
-    }
-    /// Optional string at position `i` (absent or `null` ⇒ `""`).
-    #[must_use]
-    pub fn string_or_empty(args: &[Value], i: usize) -> String {
-        args.get(i)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned()
-    }
-    /// Bool at position `i`.
-    pub fn bool(args: &[Value], i: usize) -> Result<bool, CallError> {
-        args.get(i)
-            .and_then(Value::as_bool)
-            .ok_or_else(|| missing(i, "a bool"))
-    }
-    /// Number at position `i`.
-    pub fn f64(args: &[Value], i: usize) -> Result<f64, CallError> {
-        args.get(i)
-            .and_then(Value::as_f64)
-            .ok_or_else(|| missing(i, "a number"))
-    }
-    /// Integer at position `i` (accepts `3` and `3.0`).
-    pub fn i64(args: &[Value], i: usize) -> Result<i64, CallError> {
-        let v = args.get(i).ok_or_else(|| missing(i, "an integer"))?;
-        #[allow(clippy::cast_possible_truncation)]
-        v.as_i64()
-            .or_else(|| v.as_f64().filter(|f| f.fract() == 0.0).map(|f| f as i64))
-            .ok_or_else(|| missing(i, "an integer"))
-    }
-}
-
 /// All services of one shell process.
 #[derive(Debug)]
 pub struct ShellCore {
@@ -383,68 +340,4 @@ impl ShellCore {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[derive(Debug)]
-    struct Echo;
-    impl Service for Echo {
-        fn name(&self) -> &'static str {
-            "echo"
-        }
-        fn state(&self) -> Value {
-            serde_json::json!({ "ready": true })
-        }
-        fn call(&self, method: &str, args: &[Value]) -> Result<Value, CallError> {
-            match method {
-                "say" => Ok(Value::String(args::string(args, 0)?)),
-                other => Err(CallError::UnknownMethod(other.to_owned())),
-            }
-        }
-    }
-
-    #[test]
-    fn dispatch_snapshot_and_json() {
-        let core = ShellCore::with_services(vec![Box::new(Echo), Box::new(StubService("network"))]);
-        assert_eq!(core.snapshot()["echo"]["ready"], true);
-        assert_eq!(
-            core.call("echo.say", &[Value::from("hi")]),
-            Ok(Value::from("hi"))
-        );
-        assert!(matches!(
-            core.call("nope.x", &[]),
-            Err(CallError::UnknownService(_))
-        ));
-        assert!(matches!(
-            core.call("echo.say", &[]),
-            Err(CallError::BadArgs(_))
-        ));
-        let reply: Value =
-            serde_json::from_str(&core.handle_json(r#"{"id":7,"m":"echo.say","a":["yo"]}"#))
-                .unwrap_or_default();
-        assert_eq!(reply, serde_json::json!({ "id": 7, "r": "yo" }));
-        let reply: Value = serde_json::from_str(&core.handle_json("{")).unwrap_or_default();
-        assert!(reply["e"].is_string());
-    }
-
-    #[test]
-    fn sink_patch_and_wire_form() {
-        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let s2 = Arc::clone(&seen);
-        let sink = Sink::new(move |e| {
-            if let Ok(mut v) = s2.lock() {
-                v.push(e.to_json());
-            }
-        });
-        sink.patch("audio", serde_json::json!({ "volume": 0.5 }));
-        sink.patch("audio", serde_json::json!({}));
-        sink.signal("session", "unlocked", vec![]);
-        let seen = seen.lock().map(|v| v.clone()).unwrap_or_default();
-        assert_eq!(seen.len(), 2);
-        assert_eq!(
-            seen[0],
-            serde_json::json!({ "t": "patch", "s": "audio", "d": { "volume": 0.5 } })
-        );
-        assert_eq!(seen[1]["n"], "unlocked");
-    }
-}
+mod tests;
