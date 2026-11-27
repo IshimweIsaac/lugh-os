@@ -1,6 +1,6 @@
 # Phase 1 — Desktop v0
 
-> Status: **In progress** (live desktop works in a VM; installer and Welcome not started) · Size: **L** · Depends on: Phase 0 · Specs: [shell](../specs/shell.md), [shell-bridge](../specs/shell-bridge.md), [installer](../specs/installer.md), [system-base](../specs/system-base.md) · Decisions: ADR-004, 006, 008, 009, 010, 012, 013, 014, 015, 020, 021, 024, 026, 027, 028, 029 · Status note: [releases/phase-1](../releases/phase-1.md)
+> Status: **In progress** (live desktop works in a VM; installer and Welcome not started) · Size: **L** · Depends on: Phase 0 · Specs: [shell](../specs/shell.md), [shell-bridge](../specs/shell-bridge.md), [installer](../specs/installer.md), [system-base](../specs/system-base.md) · Status note: [releases/phase-1](../releases/phase-1.md)
 
 ## Goal
 
@@ -8,7 +8,7 @@ The ISO boots to a Lugh sign-in screen and into the Lugh desktop in Lugh mode on
 
 ## Scope
 
-**In:** Hyprland as interim compositor (ADR-012, ADR-026); session plumbing; the LughUI component library; `lugh-shell` in Lugh mode only; app launching in systemd scopes (ADR-015); `lugh-greeter` on greetd (ADR-014); Calamares with profiles, Btrfs + snapper and LUKS; `lugh-welcome`; base apps per profile (ADR-024).
+**In:** Hyprland as interim compositor; session plumbing; the LughUI component library; `lugh-shell` in Lugh mode only; app launching in systemd scopes; `lugh-greeter` on greetd; Calamares with profiles, Btrfs + snapper and LUKS; `lugh-welcome`; base apps per profile.
 
 **Out:** Classic and Focus modes (Phase 2 best effort, Phase 5 complete); Settings app (Phase 2); Store and Lughfile restore (Phase 3); unattended install (Phase 6); quarantine borders (Phase 4/5).
 
@@ -29,18 +29,18 @@ The ISO boots to a Lugh sign-in screen and into the Lugh desktop in Lugh mode on
 
 Done items are marked ✓; see the [status note](../releases/phase-1.md) for evidence.
 
-1. ✓ **Hyprland** 0.55 from trixie-backports, Lua config, portals `hyprland` + `gtk` (ADR-020, ADR-026). Details: [dev/hyprland.md](../dev/hyprland.md).
+1. ✓ **Hyprland** 0.55 from trixie-backports, Lua config, portals `hyprland` + `gtk`. Details: [dev/hyprland.md](../dev/hyprland.md).
 2. ✓ **Session:** `lugh.desktop` → `lugh-session` imports the environment into systemd and starts `lugh-session.target`; `lugh-shell.service` restarts on failure.
 3. ✓ **LughUI:** `Theme` singleton with all DESIGN-SYSTEM tokens and reduce-motion; components with hover, pressed, focus, selected, disabled, loading, empty and error states; gallery for screenshot and contrast checks.
 4. **Shell (Lugh mode):**
    - ✓ top bar islands, dock (pinned + running), launcher (Super+Space: apps, calculator, files), notifications (`org.freedesktop.Notifications`, toasts, history, DND), control center (Wi-Fi, Bluetooth, audio, brightness, power profiles, battery, dark mode), OSDs, wallpaper, workspaces through the Hyprland adapter in `lugh-shell-core::wm`.
    - ✓ keybinds reach the shell over D-Bus (`space.lugh.Shell1`).
    - ✓ apps start in `app-lugh-<appid>-<rand>.scope` units.
-   - ✓ lock screen: shell overlay with PAM, state survives a shell crash (ADR-029).
+   - ✓ lock screen: shell overlay with PAM, state survives a shell crash.
    - open: polkit agent, tray (StatusNotifierItem host), idle auto-lock and lock on suspend, `ext-session-lock-v1`.
 5. ✓ **Greeter:** greetd runs `lugh-greeter` in cage; user list, password, session picker, power actions; greetd IPC in Rust. Open: `tuigreet` fallback after repeated failures; hide Hyprland's own session entries.
-6. **Installer (ADR-008):** not started. Calamares sequence with `packagechooser` for profiles; Express (erase or alongside, Btrfs, swap file) and Advanced (manual partitioning, ext4/Btrfs, LUKS); Btrfs subvolumes from [btrfs-layout.md](../dev/btrfs-layout.md) with snapper timeline and apt hooks; offline install for Minimal and Standard from an on-ISO pool; signed shim + GRUB with the Lugh theme (copied to `/boot` for encrypted roots); "Install Lugh" in the live dock.
-7. **Profiles:** ✓ `lugh-desktop-minimal` (shell, greeter, Files, foot, Firefox, VLC). Open: Standard (+ image/PDF viewers, archiver, editor, calculator, printing, Flatpak; no office suite, ADR-013), Gaming (+ Steam with i386 multiarch, gamemode, mangohud), Developer (+ git, build-essential, podman, distrobox, VSCodium placeholder). Exact lists: [system-base](../specs/system-base.md).
+6. **Installer:** not started. Calamares sequence with `packagechooser` for profiles; Express (erase or alongside, Btrfs, swap file) and Advanced (manual partitioning, ext4/Btrfs, LUKS); Btrfs subvolumes from [btrfs-layout.md](../dev/btrfs-layout.md) with snapper timeline and apt hooks; offline install for Minimal and Standard from an on-ISO pool; signed shim + GRUB with the Lugh theme (copied to `/boot` for encrypted roots); "Install Lugh" in the live dock.
+7. **Profiles:** ✓ `lugh-desktop-minimal` (shell, greeter, Files, foot, Firefox, VLC). Open: Standard (+ image/PDF viewers, archiver, editor, calculator, printing, Flatpak; no office suite), Gaming (+ Steam with i386 multiarch, gamemode, mangohud), Developer (+ git, build-essential, podman, distrobox, VSCodium placeholder). Exact lists: [system-base](../specs/system-base.md).
 8. **Welcome:** not started. Runs once per user; Appearance (light default, dark, accent) → Desktop mode (Lugh only) → office suite offer → Done; every page skippable; writes `~/.config/lugh/desktop.toml`.
 
 ## Acceptance criteria
