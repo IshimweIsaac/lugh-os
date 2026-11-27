@@ -34,3 +34,9 @@ Chip 1.0 Chip.qml
 Drawer 1.0 Drawer.qml
 Squish 1.0 Squish.qml
 RoundedImage 1.0 RoundedImage.qml
+Avatar 1.0 Avatar.qml
+LabelButton 1.0 LabelButton.qml
+ClockHero 1.0 ClockHero.qml
+AuthCapsule 1.0 AuthCapsule.qml
+internal AuthMessage AuthMessage.qml
+internal AuthSubmitButton AuthSubmitButton.qml
