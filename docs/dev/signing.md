@@ -1,6 +1,6 @@
 # Signing the Lugh apt repository
 
-> Related: ADR-003, [build-and-release](../specs/build-and-release.md) §Signing
+> Related: [build-and-release](../specs/build-and-release.md) §Signing
 
 Every Lugh apt repo is signed: apt refuses unsigned metadata, and the signature
 is how an install knows an update comes from us.
