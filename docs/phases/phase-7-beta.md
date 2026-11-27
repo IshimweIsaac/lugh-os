@@ -1,6 +1,6 @@
 # Phase 7 — Public beta
 
-> Status: **Draft** · Size: **L** · Depends on: Phases 0–6 · Specs: [build-and-release](../specs/build-and-release.md), [system-base](../specs/system-base.md), [bridge](../specs/bridge.md) · Decisions: ADR-003, 022
+> Status: **Draft** · Size: **L** · Depends on: Phases 0–6 · Specs: [build-and-release](../specs/build-and-release.md), [system-base](../specs/system-base.md), [bridge](../specs/bridge.md)
 
 ## Goal
 
@@ -50,7 +50,7 @@ Put Lugh in outside users' hands on real hardware: a public signed apt repo with
 7. All high and critical external security findings fixed.
 8. Four languages at their coverage targets with native review.
 9. Docs cover every core feature in all four languages.
-10. License decided (ADR-022) and every component's license file in place.
+10. Every component's license file in place.
 
 ## Acceptance criteria (this phase's deliverables)
 
