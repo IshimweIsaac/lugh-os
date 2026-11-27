@@ -1,6 +1,6 @@
 # Lugh Shield (Quarantine) — Spec
 
-> Status: **Draft** · Owner phases: **4** (sandbox, folder and process quarantine), **5** (window isolation, quarantine borders) · Related ADRs: ADR-004, ADR-007, ADR-015, ADR-016, ADR-017
+> Status: **Draft** · Owner phases: **4** (sandbox, folder and process quarantine), **5** (window isolation, quarantine borders)
 
 ## Purpose
 
@@ -59,11 +59,11 @@ Not a goal, and told to users: Shield is not an antivirus (it contains, it doesn
 
 All sessions share `lugh-shield.slice`, capped at 50% CPU and RAM by default.
 
-### Mechanisms (ADR-017)
+### Mechanisms
 - `lugh-shieldd` starts a transient scope `app-lugh-shield-<appid>-<id>.scope` in `lugh-shield.slice`, running `bwrap` (new user/pid/ipc/uts/cgroup namespaces, optional net namespace, read-only `/usr`, filtered `/etc`, tmpfs `$HOME`, seccomp filter from libseccomp), then `lugh-shield-init` inside, which applies a Landlock allow-list, drops capabilities, sets `no_new_privs` and execs the target.
 - **Overlay:** each read-write grant is an unprivileged overlayfs (kernel ≥ 5.11) with `upper` under `~/.local/share/lugh/shield/sessions/<id>/`. Real files are never modified.
 - **Network:** none = empty net namespace; internet-only = `pasta` with RFC1918, link-local and host loopback blocked.
-- **Running processes:** freeze/thaw via systemd `Freeze()`/`Thaw()` on the app's scope (every app has one, ADR-015); limits via `SetUnitProperties`; network cut via an nftables `socket cgroupv2 … drop` rule in table `inet lugh_shield`, added by `lugh-shield-netd`; kill = SIGTERM, SIGKILL after 5 s; relaunch = kill after confirmation and rerun the same command in the chosen profile.
+- **Running processes:** freeze/thaw via systemd `Freeze()`/`Thaw()` on the app's scope (every app has one); limits via `SetUnitProperties`; network cut via an nftables `socket cgroupv2 … drop` rule in table `inet lugh_shield`, added by `lugh-shield-netd`; kill = SIGTERM, SIGKILL after 5 s; relaunch = kill after confirmation and rerun the same command in the chosen profile.
 
 ### Marks and folder quarantine
 - Mark: xattr `user.lugh.quarantine` with JSON `{v, src, by, t, profile}`; on filesystems without user xattrs (FAT, exFAT, NTFS) a sidecar `~/.local/share/lugh/shield/marks.db` keyed by volume UUID + path.
