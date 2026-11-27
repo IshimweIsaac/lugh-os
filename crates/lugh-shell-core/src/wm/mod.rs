@@ -18,7 +18,7 @@
 //! The API is synchronous: requests are short Unix-socket round trips, and
 //! events arrive on a channel fed by a reader thread. No async runtime needed.
 //!
-//! Phases 1–4 use [`hyprland::HyprlandAdapter`] (ADR-012). Phase 5 swaps in a
+//! Phases 1–4 use [`hyprland::HyprlandAdapter`]. Phase 5 swaps in a
 //! `lugh-shell-v1` client implementing the same trait.
 
 mod event;
