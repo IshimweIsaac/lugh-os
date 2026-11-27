@@ -1,5 +1,5 @@
 #!/bin/sh
-# lugh-session: start the Lugh desktop session (Phases 1-4: on Hyprland, ADR-012).
+# lugh-session: start the Lugh desktop session (Phases 1-4: on Hyprland).
 #
 # Started by greetd / the display manager through
 # /usr/share/wayland-sessions/lugh.desktop (Exec=lugh-session).
@@ -133,7 +133,7 @@ import_env() {
 
 stop_session() {
     systemctl --user stop lugh-session.target 2>/dev/null
-    # Apps launched from the shell live in app-lugh-*.scope (ADR-015). Without
+    # Apps launched from the shell live in app-lugh-*.scope. Without
     # a compositor they are useless: end them politely (SIGTERM, then the
     # unit's stop timeout).
     systemctl --user stop 'app-lugh-*.scope' 2>/dev/null
