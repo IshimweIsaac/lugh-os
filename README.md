@@ -37,4 +37,4 @@ The full layout is in [ARCHITECTURE.md](docs/ARCHITECTURE.md). Contribution rule
 
 ## License
 
-[GPL-3.0-or-later](LICENSE) (ADR-022 in [DECISIONS.md](docs/DECISIONS.md), awaiting final confirmation).
+[GPL-3.0-or-later](LICENSE).
