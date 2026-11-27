@@ -108,15 +108,6 @@ Item {
         }
     }
 
-    component Liquid: SpringAnimation {
-        spring: Theme.liquidSpring; damping: Theme.liquidDamping
-        mass: Theme.liquidMass; epsilon: Theme.springEpsilon
-    }
-    component Fade: NumberAnimation {
-        duration: Theme.dur(Theme.durSmall)
-        easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easeStandard
-    }
-
     Component {
         id: centerBody
 
@@ -191,93 +182,12 @@ Item {
             }
 
             // ---- date, calendar, notifications row -------------------------
-            Column {
+            CenterHeader {
                 id: top
                 x: root.pad
                 y: root.pad
                 width: parent.width - 2 * root.pad
-                spacing: Theme.space8
-
-                Item {
-                    width: parent.width
-                    height: 26
-                    Text {
-                        id: dateText
-                        x: Theme.space8
-                        width: Math.min(implicitWidth, parent.width - x - weekText.width - Theme.space16)
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: Services.clock.longDate
-                        font: Theme.typeTitle3
-                        color: Theme.text
-                        elide: Text.ElideRight
-                        Accessible.role: Accessible.Heading
-                    }
-                    Text {
-                        id: weekText
-                        anchors.right: parent.right
-                        anchors.rightMargin: Theme.space8
-                        anchors.baseline: dateText.baseline
-                        text: qsTr("Week %1 · %2").arg(N.isoWeek(new Date(calendar._year, calendar._month, calendar.todayKey % 100)))
-                                                  .arg(calendar._year)
-                        font: Theme.typeCaptionTnum
-                        color: Theme.textMuted
-                    }
-                }
-
-                MonthCalendar {
-                    id: calendar
-                    width: parent.width
-                    fill: root.cardFill
-                }
-
-                Item {
-                    width: parent.width
-                    height: 32
-                    Text {
-                        id: heading
-                        x: Theme.space8
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: qsTr("Notifications")
-                        font: Theme.typeLabel
-                        color: Theme.text
-                        Accessible.role: Accessible.Heading
-                    }
-                    Badge {
-                        anchors.left: heading.right
-                        anchors.leftMargin: Theme.space8
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: Services.notifications.count > 0
-                        text: Services.notifications.count > 99 ? "99+" : String(Services.notifications.count)
-                        tone: "neutral"
-                    }
-                    Button {
-                        id: clearBtn
-                        anchors.right: dnd.left
-                        anchors.rightMargin: Theme.space4
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: Services.notifications.count > 0
-                        text: qsTr("Clear")
-                        size: "sm"
-                        variant: "ghost"
-                        Accessible.name: qsTr("Clear all notifications")
-                        onClicked: Services.notifications.clearAll()
-                    }
-                    IconToggle {
-                        id: dnd
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        size: 30
-                        iconName: "moon"
-                        checkedIconName: "bell-off"
-                        label: qsTr("Do Not Disturb")
-                        stateText: checked ? qsTr("only urgent notifications pop up") : ""
-                        checked: Services.notifications.dnd
-                        onToggled: {
-                            Services.notifications.setDnd(checked);
-                            checked = Qt.binding(() => Services.notifications.dnd);
-                        }
-                    }
-                }
+                fill: root.cardFill
             }
 
             // ---- empty -----------------------------------------------------
@@ -377,65 +287,15 @@ Item {
                     // Group header: app icon, name, count, expand, clear.
                     Component {
                         id: headerRow
-                        Item {
-                            implicitHeight: (slot.index > 0 ? Theme.space8 : 0) + 28
-                            Item {
-                                anchors.bottom: parent.bottom
-                                width: parent.width
-                                height: 28
-                                AppIcon {
-                                    id: groupIcon
-                                    x: Theme.space8
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    iconName: slot.appIcon
-                                    fallbackText: slot.appName
-                                    size: 16
-                                }
-                                Text {
-                                    id: groupName
-                                    anchors.left: groupIcon.right
-                                    anchors.leftMargin: Theme.space8
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: Math.min(implicitWidth, parent.width - x - 96)
-                                    text: slot.appName
-                                    font: Theme.typeCaption
-                                    color: Theme.textMuted
-                                    elide: Text.ElideRight
-                                    Accessible.role: Accessible.Heading
-                                }
-                                Text {
-                                    anchors.left: groupName.right
-                                    anchors.leftMargin: Theme.space4
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    visible: slot.count > 1
-                                    text: "· " + slot.count
-                                    font: Theme.typeCaptionTnum
-                                    color: Theme.textMuted
-                                    Accessible.name: qsTr("%n notification(s)", "", slot.count)
-                                }
-                                IconButton {
-                                    anchors.right: clearGroupBtn.left
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    visible: slot.collapsible
-                                    iconName: slot.open ? "chevron-up" : "chevron-down"
-                                    size: 24
-                                    iconSize: 14
-                                    tooltip: slot.open ? qsTr("Show fewer %1 notifications").arg(slot.appName)
-                                                       : qsTr("Show all %1 %2 notifications").arg(slot.count).arg(slot.appName)
-                                    onClicked: content.toggleGroup(slot.appName)
-                                }
-                                IconButton {
-                                    id: clearGroupBtn
-                                    anchors.right: parent.right
-                                    anchors.rightMargin: Theme.space4
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    iconName: "x"
-                                    size: 24
-                                    iconSize: 14
-                                    tooltip: qsTr("Clear %1 notifications").arg(slot.appName)
-                                    onClicked: content.clearGroup(slot.appName)
-                                }
-                            }
+                        HistoryGroupHeader {
+                            appName: slot.appName
+                            appIcon: slot.appIcon
+                            count: slot.count
+                            collapsible: slot.collapsible
+                            open: slot.open
+                            first: slot.index === 0
+                            onToggleRequested: content.toggleGroup(slot.appName)
+                            onClearRequested: content.clearGroup(slot.appName)
                         }
                     }
 
