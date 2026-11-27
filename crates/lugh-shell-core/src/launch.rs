@@ -1,4 +1,4 @@
-//! Starting apps, each in its own systemd scope (ADR-015).
+//! Starting apps, each in its own systemd scope.
 //!
 //! 1. [`exec_to_argv`] turns a desktop entry's `Exec` value into an argument
 //!    vector (Desktop Entry spec §The Exec key: quoting and field codes).
