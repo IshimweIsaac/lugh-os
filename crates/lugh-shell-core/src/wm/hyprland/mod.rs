@@ -28,172 +28,45 @@
 //! with exponential backoff when the socket drops, emitting
 //! [`WmEvent::Disconnected`] and then [`WmEvent::Reconnected`].
 
+mod dispatch;
 mod event;
 mod json;
+mod reader;
+mod socket;
 
-use std::ffi::OsStr;
-use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
+use std::io::{Read, Write};
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 
+pub use dispatch::{Dispatch, FloatAction};
 pub use event::parse_event;
+pub use socket::resolve_socket_dir;
 
 use super::{
-    CompositorAdapter, EventStream, Toplevel, WindowId, WmError, WmEvent, WmSnapshot, Workspace,
-    WorkspaceId,
+    CompositorAdapter, EventStream, Toplevel, WindowId, WmError, WmSnapshot, Workspace, WorkspaceId,
 };
 use json::{Client, MonitorJson, WorkspaceJson, WsRef};
+use reader::EventReader;
 
 /// Request socket file name.
 pub const REQUEST_SOCKET: &str = ".socket.sock";
 /// Event socket file name.
 pub const EVENT_SOCKET: &str = ".socket2.sock";
-
-/// Longest accepted event line; longer lines are dropped.
-const MAX_EVENT_LINE: usize = 64 * 1024;
 /// Largest accepted request reply.
 const MAX_REPLY: u64 = 16 * 1024 * 1024;
-/// Longest slice the event reader sleeps while waiting to reconnect, so a
-/// dropped stream ends the thread quickly.
-const POLL: Duration = Duration::from_millis(200);
 /// Reply of the hyprlang config manager to a Lua dispatch expression.
 const INVALID_DISPATCHER: &str = "Invalid dispatcher";
 
 const SYNTAX_UNKNOWN: u8 = 0;
 const SYNTAX_LUA: u8 = 1;
 const SYNTAX_LEGACY: u8 = 2;
-
-/// One dispatcher call in both syntaxes (see the module docs).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Dispatch {
-    /// Lua dispatcher expression: `hl.dsp.focus({ workspace = 2 })`.
-    pub lua: String,
-    /// hyprlang form: `workspace 2`.
-    pub legacy: String,
-}
-
-impl Dispatch {
-    /// Focus a window (switches to its workspace).
-    pub fn focus_window(id: &WindowId) -> Result<Self, WmError> {
-        let a = address(id)?;
-        Ok(Self {
-            lua: format!("hl.dsp.focus({{ window = \"{a}\" }})"),
-            legacy: format!("focuswindow {a}"),
-        })
-    }
-
-    /// Raise a window above the other floating windows.
-    pub fn raise_window(id: &WindowId) -> Result<Self, WmError> {
-        let a = address(id)?;
-        Ok(Self {
-            lua: format!("hl.dsp.window.alter_zorder({{ mode = \"top\", window = \"{a}\" }})"),
-            legacy: format!("alterzorder top,{a}"),
-        })
-    }
-
-    /// Ask a window to close.
-    pub fn close_window(id: &WindowId) -> Result<Self, WmError> {
-        let a = address(id)?;
-        Ok(Self {
-            lua: format!("hl.dsp.window.close({{ window = \"{a}\" }})"),
-            legacy: format!("closewindow {a}"),
-        })
-    }
-
-    /// Show a regular workspace on the focused monitor.
-    pub fn workspace(ws: WorkspaceId) -> Result<Self, WmError> {
-        let n = regular(ws)?;
-        Ok(Self {
-            lua: format!("hl.dsp.focus({{ workspace = {n} }})"),
-            legacy: format!("workspace {n}"),
-        })
-    }
-
-    /// Move a window to a regular workspace without following it.
-    pub fn move_window(id: &WindowId, ws: WorkspaceId) -> Result<Self, WmError> {
-        let (a, n) = (address(id)?, regular(ws)?);
-        Ok(Self {
-            lua: format!(
-                "hl.dsp.window.move({{ workspace = {n}, follow = false, window = \"{a}\" }})"
-            ),
-            legacy: format!("movetoworkspacesilent {n},{a}"),
-        })
-    }
-
-    /// Change a window's floating state.
-    pub fn float(id: &WindowId, action: FloatAction) -> Result<Self, WmError> {
-        let a = address(id)?;
-        let (lua, legacy) = match action {
-            FloatAction::Toggle => ("toggle", "togglefloating"),
-            FloatAction::Float => ("set", "setfloating"),
-            FloatAction::Tile => ("unset", "settiled"),
-        };
-        Ok(Self {
-            lua: format!("hl.dsp.window.float({{ action = \"{lua}\", window = \"{a}\" }})"),
-            legacy: format!("{legacy} {a}"),
-        })
-    }
-}
-
-/// What [`Dispatch::float`] does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FloatAction {
-    /// Flip the state.
-    Toggle,
-    /// Make it float.
-    Float,
-    /// Make it tiled.
-    Tile,
-}
-const BACKOFF_START: Duration = Duration::from_millis(100);
-const BACKOFF_MAX: Duration = Duration::from_secs(5);
-
-/// Finds the socket directory for an instance signature: the first of
-/// `<runtime_dir>/hypr/<sig>` and `/tmp/hypr/<sig>` for which `exists`
-/// holds. Kept free of process state for testing; see
-/// [`HyprlandAdapter::from_env`].
-pub fn resolve_socket_dir(
-    runtime_dir: Option<&OsStr>,
-    signature: Option<&OsStr>,
-    exists: impl Fn(&Path) -> bool,
-) -> Result<PathBuf, WmError> {
-    let sig = signature
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| WmError::Unavailable("HYPRLAND_INSTANCE_SIGNATURE is not set".into()))?;
-    let sig_path = Path::new(sig);
-    if sig_path.components().count() != 1 || sig_path.file_name() != Some(sig) {
-        return Err(WmError::Unavailable(format!(
-            "invalid HYPRLAND_INSTANCE_SIGNATURE {sig:?}"
-        )));
-    }
-    let mut candidates = Vec::with_capacity(2);
-    if let Some(rt) = runtime_dir.map(Path::new).filter(|p| p.is_absolute()) {
-        candidates.push(rt.join("hypr").join(sig));
-    }
-    candidates.push(Path::new("/tmp/hypr").join(sig));
-    candidates
-        .iter()
-        .find(|dir| exists(&dir.join(REQUEST_SOCKET)))
-        .cloned()
-        .ok_or_else(|| {
-            WmError::Unavailable(format!("no Hyprland socket in {}", show_paths(&candidates)))
-        })
-}
-
-fn show_paths(paths: &[PathBuf]) -> String {
-    paths
-        .iter()
-        .map(|p| p.display().to_string())
-        .collect::<Vec<_>>()
-        .join(" or ")
-}
 
 /// [`CompositorAdapter`] over Hyprland's IPC sockets.
 #[derive(Debug, Clone)]
@@ -336,33 +209,6 @@ fn batch_request(commands: &[String]) -> Result<String, WmError> {
     Ok(format!("[[BATCH]]{}", commands.join(";")))
 }
 
-/// Address in the form Hyprland's `address:` selector accepts; rejects
-/// anything that could smuggle extra arguments or commands.
-fn address(id: &WindowId) -> Result<String, WmError> {
-    let ok = id
-        .as_str()
-        .strip_prefix("0x")
-        .is_some_and(|hex| !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit()));
-    if ok {
-        Ok(format!("address:{}", id.as_str()))
-    } else {
-        Err(WmError::InvalidArgument(format!(
-            "not a Hyprland window address: {:?}",
-            id.as_str()
-        )))
-    }
-}
-
-fn regular(ws: WorkspaceId) -> Result<i64, WmError> {
-    if ws.0 >= 1 {
-        Ok(ws.0)
-    } else {
-        Err(WmError::InvalidArgument(format!(
-            "workspace {ws} is not a regular workspace"
-        )))
-    }
-}
-
 /// Every reply in a (batch) answer must be `ok`.
 fn check_ok(request: &str, reply: String) -> Result<(), WmError> {
     let all_ok = !reply.trim().is_empty()
@@ -495,225 +341,9 @@ impl CompositorAdapter for HyprlandAdapter {
     }
 }
 
-/// Background reader of `.socket2.sock`.
-struct EventReader {
-    path: PathBuf,
-    tx: Sender<WmEvent>,
-    stop: Arc<AtomicBool>,
-    /// The socket being read, for the stream's drop hook to shut down.
-    current: Arc<Mutex<Option<UnixStream>>>,
-}
-
-enum ReadEnd {
-    /// The stream was dropped (or asked to stop).
-    Stopped,
-    /// The socket closed or failed; reconnect.
-    Lost,
-}
-
-impl EventReader {
-    fn run(self, first: UnixStream) {
-        let mut stream = first;
-        loop {
-            match self.read_lines(stream) {
-                ReadEnd::Stopped => return,
-                ReadEnd::Lost => {}
-            }
-            self.set_current(None);
-            tracing::warn!(path = %self.path.display(), "Hyprland event socket lost, reconnecting");
-            if self.tx.send(WmEvent::Disconnected).is_err() {
-                return;
-            }
-            match self.reconnect() {
-                Some(s) => {
-                    self.set_current(s.try_clone().ok());
-                    if self.stopped() {
-                        return;
-                    }
-                    stream = s;
-                    if self.tx.send(WmEvent::Reconnected).is_err() {
-                        return;
-                    }
-                }
-                None => return,
-            }
-        }
-    }
-
-    fn set_current(&self, stream: Option<UnixStream>) {
-        *self.current.lock().unwrap_or_else(PoisonError::into_inner) = stream;
-    }
-
-    fn stopped(&self) -> bool {
-        self.stop.load(Ordering::Relaxed)
-    }
-
-    /// Reconnects with exponential backoff; `None` once stopped.
-    fn reconnect(&self) -> Option<UnixStream> {
-        let mut delay = BACKOFF_START;
-        loop {
-            // Sleep in short slices so a dropped stream ends the thread quickly.
-            let mut slept = Duration::ZERO;
-            while slept < delay {
-                if self.stopped() {
-                    return None;
-                }
-                let step = POLL.min(delay - slept);
-                std::thread::sleep(step);
-                slept += step;
-            }
-            match UnixStream::connect(&self.path) {
-                Ok(s) => {
-                    tracing::info!("Hyprland event socket reconnected");
-                    return Some(s);
-                }
-                Err(e) => tracing::debug!(error = %e, ?delay, "Hyprland event socket unavailable"),
-            }
-            delay = (delay * 2).min(BACKOFF_MAX);
-        }
-    }
-
-    fn read_lines(&self, stream: UnixStream) -> ReadEnd {
-        let mut reader = BufReader::with_capacity(8 * 1024, stream);
-        let mut line = Vec::with_capacity(256);
-        let mut skipping = false;
-        loop {
-            if self.stopped() {
-                return ReadEnd::Stopped;
-            }
-            let chunk = match reader.fill_buf() {
-                Ok([]) if self.stopped() => return ReadEnd::Stopped,
-                Ok([]) => return ReadEnd::Lost,
-                Ok(chunk) => chunk,
-                Err(e)
-                    if matches!(
-                        e.kind(),
-                        ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted
-                    ) =>
-                {
-                    continue;
-                }
-                Err(e) => {
-                    tracing::warn!(error = %e, "reading Hyprland events failed");
-                    return ReadEnd::Lost;
-                }
-            };
-            let (used, complete) = match chunk.iter().position(|&b| b == b'\n') {
-                Some(i) => {
-                    if !skipping {
-                        line.extend_from_slice(&chunk[..i]);
-                    }
-                    (i + 1, true)
-                }
-                None => {
-                    if !skipping {
-                        line.extend_from_slice(chunk);
-                    }
-                    (chunk.len(), false)
-                }
-            };
-            reader.consume(used);
-            if complete {
-                if !skipping && !line.is_empty() {
-                    let ev = parse_event(&String::from_utf8_lossy(&line));
-                    if let WmEvent::Unknown { name, .. } = &ev {
-                        tracing::trace!(event = %name, "unhandled Hyprland event");
-                    }
-                    if self.tx.send(ev).is_err() {
-                        return ReadEnd::Stopped;
-                    }
-                }
-                line.clear();
-                skipping = false;
-            } else if line.len() > MAX_EVENT_LINE {
-                tracing::warn!("dropping an over-long Hyprland event line");
-                line.clear();
-                skipping = true;
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn socket_dir_prefers_runtime_dir() {
-        let got = resolve_socket_dir(
-            Some(OsStr::new("/run/user/1000")),
-            Some(OsStr::new("abc_123_456")),
-            |_| true,
-        )
-        .unwrap();
-        assert_eq!(got, Path::new("/run/user/1000/hypr/abc_123_456"));
-    }
-
-    #[test]
-    fn socket_dir_falls_back_to_tmp() {
-        let got = resolve_socket_dir(
-            Some(OsStr::new("/run/user/1000")),
-            Some(OsStr::new("sig")),
-            |p| p.starts_with("/tmp"),
-        )
-        .unwrap();
-        assert_eq!(got, Path::new("/tmp/hypr/sig"));
-        let got = resolve_socket_dir(None, Some(OsStr::new("sig")), |_| true).unwrap();
-        assert_eq!(got, Path::new("/tmp/hypr/sig"));
-    }
-
-    #[test]
-    fn socket_dir_errors() {
-        let err = |rt: Option<&str>, sig: Option<&str>| {
-            resolve_socket_dir(rt.map(OsStr::new), sig.map(OsStr::new), |_| true).is_err()
-        };
-        assert!(err(Some("/run/user/1000"), None));
-        assert!(err(Some("/run/user/1000"), Some("")));
-        assert!(err(Some("/run/user/1000"), Some("../../etc")));
-        assert!(err(Some("/run/user/1000"), Some("a/b")));
-        assert!(
-            resolve_socket_dir(Some(OsStr::new("/r")), Some(OsStr::new("s")), |_| false).is_err()
-        );
-    }
-
-    #[test]
-    fn addresses_are_validated() {
-        assert_eq!(address(&WindowId::new("0x55aa")).unwrap(), "address:0x55aa");
-        for bad in ["55aa", "0x", "0x55aa;reload", "0x55 aa", ""] {
-            assert!(address(&WindowId::new(bad)).is_err(), "{bad}");
-        }
-        assert!(regular(WorkspaceId(0)).is_err());
-        assert!(regular(WorkspaceId(-98)).is_err());
-        assert_eq!(regular(WorkspaceId(3)).unwrap(), 3);
-    }
-
-    #[test]
-    fn dispatch_forms() {
-        let w = WindowId::new("0x55aa");
-        let d = Dispatch::focus_window(&w).unwrap();
-        assert_eq!(d.lua, r#"hl.dsp.focus({ window = "address:0x55aa" })"#);
-        assert_eq!(d.legacy, "focuswindow address:0x55aa");
-        let d = Dispatch::move_window(&w, WorkspaceId(3)).unwrap();
-        assert_eq!(
-            d.lua,
-            r#"hl.dsp.window.move({ workspace = 3, follow = false, window = "address:0x55aa" })"#
-        );
-        assert_eq!(d.legacy, "movetoworkspacesilent 3,address:0x55aa");
-        assert_eq!(
-            Dispatch::workspace(WorkspaceId(2)).unwrap().lua,
-            "hl.dsp.focus({ workspace = 2 })"
-        );
-        assert_eq!(
-            Dispatch::float(&w, FloatAction::Tile).unwrap().lua,
-            r#"hl.dsp.window.float({ action = "unset", window = "address:0x55aa" })"#
-        );
-        assert_eq!(
-            Dispatch::close_window(&w).unwrap().lua,
-            r#"hl.dsp.window.close({ window = "address:0x55aa" })"#
-        );
-        assert!(Dispatch::close_window(&WindowId::new("0x1\"})--")).is_err());
-        assert!(Dispatch::workspace(WorkspaceId(-98)).is_err());
-    }
 
     #[test]
     fn ok_replies() {
