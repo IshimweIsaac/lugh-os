@@ -1,4 +1,4 @@
-//! The lock state machine (ADR-029). Pure: no I/O, no clock of its own.
+//! The lock state machine. Pure: no I/O, no clock of its own.
 //!
 //! The service feeds it [`Input`]s and carries out the [`Effect`]s it
 //! returns. Everything security-relevant is decided here so it can be tested
