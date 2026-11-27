@@ -1,10 +1,10 @@
 # lugh-compositor — Spec
 
-> Status: **Draft** · Owner phase: **5** (R&D may start after Phase 1) · Related ADRs: ADR-004, ADR-005, ADR-012, ADR-015, ADR-017, ADR-020
+> Status: **Draft** · Owner phase: **5** (R&D may start after Phase 1)
 
 ## Purpose
 
-The Rust/Smithay Wayland compositor that replaces Hyprland in Phase 5 (ADR-005, ADR-012). It owns the screen, input, window layout, animations and the security boundary between apps. It must feel faster and smoother than Hyprland, support floating (Lugh, Classic) and tiling (Focus) modes, and enforce Shield's window isolation. Not started; nothing in the repo implements it yet.
+The Rust/Smithay Wayland compositor that replaces Hyprland in Phase 5. It owns the screen, input, window layout, animations and the security boundary between apps. It must feel faster and smoother than Hyprland, support floating (Lugh, Classic) and tiling (Focus) modes, and enforce Shield's window isolation. Not started; nothing in the repo implements it yet.
 
 ## Requirements
 
@@ -49,7 +49,7 @@ A future `crates/lugh-compositor` crate with modules for: backends (udev/DRM+GBM
 
 ### Input
 - Gestures: 3-finger horizontal = workspace, 4-finger up or pinch = overview. Gestures drive animations 1:1; release settles with a spring at the finger's velocity.
-- Bindings compiled from `[bindings.<mode>]` + `[bindings.user]`. `wm.*` is handled internally, `shell.*` goes to the shell over `lugh_shell_manager_v1` (no D-Bus on the hot path), `exec` spawns in a systemd scope (ADR-015).
+- Bindings compiled from `[bindings.<mode>]` + `[bindings.user]`. `wm.*` is handled internally, `shell.*` goes to the shell over `lugh_shell_manager_v1` (no D-Bus on the hot path), `exec` spawns in a systemd scope.
 - `keyboard-shortcuts-inhibit` honored for games, VMs and remote desktops; Super+Esc can't be inhibited.
 - Pointer constraints + relative pointer for games; `text-input-v3` / `input-method-v2` for IME.
 
@@ -91,7 +91,7 @@ Springs and cubic-bezier with durations from [DESIGN-SYSTEM](../DESIGN-SYSTEM.md
 - `lugh_window_v1`. Requests: `set_minimize_rect(surface, x, y, w, h)`, `request_attention()`. Events: `marks(quarantined, shield_profile, bridge_bottle, verified_app_id)`, `workspace`, `closed`.
 - Standard Wayland versioning (additive within a version).
 
-### Shield enforcement (ADR-017)
+### Shield enforcement
 Clients on a security-context socket with `sandbox_engine = "space.lugh.shield"` (or `org.flatpak`):
 - restricted globals are not advertised;
 - clipboard read only on an explicit user paste into the focused window (per-session "Allow clipboard" in Shield); copy-out allowed and tagged with a toast;
