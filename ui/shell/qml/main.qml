@@ -62,7 +62,8 @@
 //     the transparent parts of the panel and toast windows take clicks.
 //   - Every surface is created through Qt.createComponent("Lugh.Shell", type):
 //     a surface that is missing or fails to compile logs one warning and the
-//     rest of the shell still runs.
+//     rest of the shell still runs. The window templates live in
+//     Lugh/Shell/frame/ (LayerWindow, OverlayWindow, ScreenWindows).
 //
 // Dev flags (after `--`): --dark, --accent <name>, --reduce-motion,
 // --dev-config (write those into ShellSettings; only with a throwaway
@@ -76,6 +77,7 @@ import QtQuick.Window
 import org.kde.layershell 1.0 as LayerShell
 import Lugh.UI
 import Lugh.Shell
+import "Lugh/Shell/frame"
 
 QtObject {
     id: shell
@@ -95,16 +97,16 @@ QtObject {
         if (wpDir !== "") Services.appearance.wallpaperDir = wpDir;
         // The host attaches before loading this file; qml6 has no backend.
         if (typeof LughBackend !== "undefined" && LughBackend && !Services.live) Services.attach(LughBackend);
-        if (_devConfig) {
+        if (_appearance.devConfig) {
             if (_args.indexOf("--dark") >= 0) ShellSettings.dark = true;
             if (_arg("--accent", "") !== "") ShellSettings.accent = _arg("--accent", "");
             if (_args.indexOf("--reduce-motion") >= 0) ShellSettings.reduceMotion = true;
         }
-        _applySettings();
+        _appearance.applySettings();
         // Mock only: the media equalizer in the tray animates while playing.
         if (_args.indexOf("--no-media") >= 0 && !Services.live) Services.media.playing = false;
         startLocked = Services.session.locked;
-        _applyLowPower();
+        _appearance.applyLowPower();
         _syncScreens();     // creates the per-screen windows
     }
 
@@ -118,74 +120,8 @@ QtObject {
         return Qt.resolvedUrl("../../../branding/wallpapers/").toString();
     }
 
-    // ---- appearance from ShellSettings ---------------------------------------------
-    // Dev flags: --dark, --accent <name>, --reduce-motion. With --dev-config
-    // they were written into ShellSettings at start (throwaway config) and
-    // the user may change them in Customize; without, they win for the run.
-    readonly property bool _devConfig: _args.indexOf("--dev-config") >= 0
-    readonly property bool _flagDark: !_devConfig && _args.indexOf("--dark") >= 0
-    readonly property string _flagAccent: _devConfig ? "" : _arg("--accent", "")
-    readonly property bool _flagReduce: !_devConfig && _args.indexOf("--reduce-motion") >= 0
-    function _applySettings() {
-        Theme.dark = _flagDark || ShellSettings.dark;
-        Theme.accentName = _flagAccent !== "" ? _flagAccent : ShellSettings.accent;
-        if ("animationScale" in Theme) Theme.animationScale = ShellSettings.animationScale;
-        const transparency = ShellSettings.transparency;
-        const reduce = _flagReduce || ShellSettings.reduceMotion;
-        if (_lowPowerOn) {
-            // Recorded, shown when low power clears.
-            _userTransparency = transparency;
-            _userReduceMotion = reduce;
-        } else {
-            Theme.transparency = transparency;
-            Theme.reduceMotion = reduce;
-        }
-    }
-    readonly property Connections _settingsWatch: Connections {
-        target: ShellSettings
-        function onDarkChanged() { shell._applySettings(); }
-        function onAccentChanged() { shell._applySettings(); }
-        function onTransparencyChanged() { shell._applySettings(); }
-        function onReduceMotionChanged() { shell._applySettings(); }
-        function onAnimationScaleChanged() { shell._applySettings(); }
-    }
-
-    // ---- low power ------------------------------------------------------------
-    // Services.shell.lowPower (software rendering, power saver) forces glass
-    // off and reduced motion on. The user's own values are kept and come back
-    // when it clears; a change that arrives meanwhile is recorded, not shown.
-    property bool _lowPowerOn: false
-    property bool _userTransparency: true
-    property bool _userReduceMotion: false
-    function _applyLowPower() {
-        const on = Services.shell.lowPower === true;
-        if (on === _lowPowerOn) return;
-        if (on) {
-            _userTransparency = Theme.transparency;
-            _userReduceMotion = Theme.reduceMotion;
-            _lowPowerOn = true;
-            Theme.transparency = false;
-            Theme.reduceMotion = true;
-        } else {
-            _lowPowerOn = false;
-            Theme.transparency = _userTransparency;
-            Theme.reduceMotion = _userReduceMotion;
-        }
-    }
-    readonly property Connections _lowPowerWatch: Connections {
-        target: Services.shell
-        function onLowPowerChanged() { shell._applyLowPower(); }
-    }
-    readonly property Connections _themeWatch: Connections {
-        target: Theme
-        enabled: shell._lowPowerOn
-        function onTransparencyChanged() {
-            if (Theme.transparency) { shell._userTransparency = true; Theme.transparency = false; }
-        }
-        function onReduceMotionChanged() {
-            if (!Theme.reduceMotion) { shell._userReduceMotion = false; Theme.reduceMotion = true; }
-        }
-    }
+    // ShellSettings → Theme, low power (frame/AppearanceSync.qml).
+    readonly property AppearanceSync _appearance: AppearanceSync { args: shell._args }
 
     // ---- helpers --------------------------------------------------------------
     readonly property var _components: ({})
@@ -297,250 +233,10 @@ QtObject {
         function onScreensChanged() { shell._syncScreens(); }
     }
 
-    // ---- window templates ---------------------------------------------------------
-    // A transparent layer-shell window holding one surface. `pad*` are
-    // transparent margins between the window edge and the surface.
-    component LayerWindow: Window {
-        id: lw
-        required property string surfaceType
-        required property string namespace
-        property bool onActiveScreen: false
-        property int padTop: 0
-        property int padRight: 0
-        // Synchronous windows load when `load` is true. Deferred ones load
-        // asynchronously after the first frame, when it is their turn
-        // (`order`) or as soon as they are `wanted`, and stay loaded.
-        property bool load: true
-        property bool deferred: false
-        property int order: 0
-        property bool wanted: false
-        // Never preloaded: created on its first open only (rarely used and
-        // heavy, e.g. Customize). Its stage passes at once.
-        property bool onDemand: false
-        // ShellState flag that opens this overlay ("launcherOpen", …); lets
-        // a request made before the surface loaded be replayed (below).
-        property string stateKey: ""
-        property bool _latched: false
-        property bool _replay: false
-        readonly property bool _turn: deferred && shell.firstFrame
-                                      && (wanted || (!shell.lazyOverlays && !onDemand && shell.stage >= order))
-        // Deferred / from a signal handler, never from inside a binding
-        // update: _openWhenLoaded writes the ShellState flag `wanted` reads.
-        on_TurnChanged: if (_turn) {
-            if (wanted && stateKey !== "") Qt.callLater(lw._openWhenLoaded);
-            else _latched = true;
-        }
-        function _onStateChanged() {
-            if (ShellState[stateKey] && _latched && loader.status !== Loader.Ready) _openWhenLoaded();
-        }
-        // Asked for before the surface is Ready: take the request back, load
-        // synchronously (the surface is created closed), then ask again on
-        // the next turn of the event loop. The surface's open animation then
-        // starts from a complete, laid-out surface, exactly like a preloaded
-        // one, instead of being created already open mid-animation.
-        function _openWhenLoaded() {
-            if (loader.status === Loader.Ready || stateKey === "" || _replay
-                || shell.surface(surfaceType) === null || !(stateKey in ShellState)) {
-                _latched = true;
-                return;
-            }
-            const key = stateKey;
-            _replay = true;
-            ShellState[key] = false;
-            _latched = true;   // with _replay set the Loader loads synchronously
-            Qt.callLater(() => { lw._replay = false; ShellState[key] = true; });
-        }
-        readonly property Item surface: loader.item as Item
-        readonly property real surfaceImplicitWidth: surface ? surface.implicitWidth : 0
-        readonly property real surfaceImplicitHeight: surface ? surface.implicitHeight : 0
-        // Input region in window coordinates; null = the whole window.
-        property var inputRects: null
-        property int frames: 0
-
-        color: "transparent"
-        flags: Qt.FramelessWindowHint
-        title: namespace
-        LayerShell.Window.scope: namespace
-        LayerShell.Window.exclusionZone: -1
-        LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
-
-        Loader {
-            id: loader
-            x: 0
-            y: lw.padTop
-            width: lw.width - lw.padRight
-            height: lw.height - lw.padTop
-            focus: true
-            active: lw.deferred ? lw._latched : lw.load
-            // An overlay asked for before its turn is needed now.
-            // (Overlays with a stateKey are replayed instead, see above.)
-            asynchronous: lw.deferred && !lw._replay && !(lw.wanted && lw.stateKey === "")
-            sourceComponent: shell.surface(lw.surfaceType)
-        }
-        // Its turn and loaded, failed or absent: let the next one load.
-        readonly property bool _done: deferred && shell.firstFrame && !shell.lazyOverlays && shell.stage === order
-                                      && (onDemand || loader.status === Loader.Ready || loader.status === Loader.Error
-                                          || shell.surface(surfaceType) === null)
-        on_DoneChanged: if (_done) shell._stageStep.start()
-
-        // Input mask, at most once per frame (the tray width animates).
-        function _applyMask() {
-            if (shell.hasNative && visible && inputRects !== null) LughNative.setInputRegion(lw, inputRects);
-        }
-        Timer { id: maskTimer; interval: 16; onTriggered: lw._applyMask() }
-        onInputRectsChanged: if (shell.hasNative && visible) maskTimer.start()
-        onVisibleChanged: if (visible) _applyMask()
-
-        Connections {
-            target: lw
-            enabled: shell.counting
-            function onFrameSwapped() { lw.frames += 1; }
-        }
-        Component.onCompleted: {
-            if (stateKey !== "" && (stateKey + "Changed") in ShellState)
-                ShellState[stateKey + "Changed"].connect(lw._onStateChanged);
-            if (onActiveScreen) shell.placeOnActiveScreen(LayerShell.Window);
-            shell._windows.push(lw);
-        }
-        Component.onDestruction: {
-            const i = shell._windows.indexOf(lw);
-            if (i >= 0) shell._windows.splice(i, 1);
-        }
-    }
-
-    // Full-screen overlay: mapped only while the surface is `shown`, keyboard
-    // exclusive while it `wantsKeyboard`.
-    component OverlayWindow: LayerWindow {
-        onActiveScreen: true
-        deferred: true
-        visible: surface !== null && surface.shown === true
-        LayerShell.Window.layer: LayerShell.Window.LayerOverlay
-        LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom
-                                   | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
-        LayerShell.Window.keyboardInteractivity: surface && surface.wantsKeyboard
-                                                 ? LayerShell.Window.KeyboardInteractivityExclusive
-                                                 : LayerShell.Window.KeyboardInteractivityNone
-        onVisibleChanged: if (visible) requestActivate()
-    }
-
-    // ---- per-screen surfaces ---------------------------------------------------------
+    // ---- per-screen surfaces (frame/ScreenWindows.qml) ------------------------------
     readonly property Instantiator perScreen: Instantiator {
         model: shell._screens
-        delegate: QtObject {
-            id: perScreen
-            required property string name
-            required property bool primary
-            // Re-evaluated when the screen list changes (hot-plug); its
-            // width/height notify on resolution, scale and rotation changes.
-            readonly property var screenInfo: shell.screenNamed(name)
-            readonly property int screenWidth: screenInfo ? screenInfo.width : 0
-            readonly property int screenHeight: screenInfo ? screenInfo.height : 0
-            // Window x/y at the output's origin: Qt re-assigns a window to the
-            // screen its geometry lies on when it is shown, so at (0, 0) every
-            // per-screen window (and its layer surface) went to the first
-            // output. The compositor ignores the position otherwise.
-            readonly property int screenX: screenInfo ? screenInfo.virtualX : 0
-            readonly property int screenY: screenInfo ? screenInfo.virtualY : 0
-            // The focused output (Services.wm.activeOutput); "" or a name no
-            // screen has → the primary one.
-            readonly property bool active: {
-                const a = Services.wm.activeOutput;
-                return a !== "" && shell.screenNamed(a) !== null ? a === name : primary;
-            }
-
-            // Lock screen, declared first so a restart while locked maps it
-            // before anything else. GAP: production must use
-            // ext-session-lock-v1 (ui/shell/README.md); this overlay is not a
-            // secure lock (a crash unlocks).
-            readonly property Window lock: LayerWindow {
-                id: lockWin
-                surfaceType: "LockScreen"
-                namespace: "lugh-lock"
-                screen: perScreen.screenInfo
-                x: perScreen.screenX
-                y: perScreen.screenY
-                width: perScreen.screenWidth
-                height: perScreen.screenHeight
-                // Synchronously when locked at start, else lazily (deferred).
-                deferred: !shell.startLocked
-                load: shell.startLocked
-                order: 5
-                wanted: Services.session.locked
-                visible: surface !== null && surface.shown === true
-                LayerShell.Window.layer: LayerShell.Window.LayerOverlay
-                LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom
-                                           | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
-                LayerShell.Window.keyboardInteractivity: surface && surface.wantsKeyboard
-                                                         ? LayerShell.Window.KeyboardInteractivityExclusive
-                                                         : LayerShell.Window.KeyboardInteractivityNone
-                onVisibleChanged: if (visible && perScreen.primary) requestActivate()
-                Connections {
-                    target: lockWin
-                    enabled: shell.startLocked && !shell.lockFrame
-                    function onFrameSwapped() { shell.lockFrame = true; }
-                }
-            }
-
-            readonly property Window wallpaper: LayerWindow {
-                id: wallWin
-                surfaceType: "Wallpaper"
-                namespace: "lugh-wallpaper"
-                load: shell.desktopGate
-                screen: perScreen.screenInfo
-                x: perScreen.screenX
-                y: perScreen.screenY
-                width: perScreen.screenWidth
-                height: perScreen.screenHeight
-                visible: surface !== null
-                LayerShell.Window.layer: LayerShell.Window.LayerBackground
-                LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom
-                                           | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
-                Binding { target: wallWin.surface; when: wallWin.surface !== null; property: "dark"; value: Theme.dark }
-            }
-
-            // The bottom Panel. Namespace "lugh-dock": Hyprland layer rules
-            // and the usable-area code key on it.
-            readonly property Window panel: LayerWindow {
-                id: panelWin
-                surfaceType: "Panel"
-                namespace: "lugh-dock"
-                load: shell.desktopGate
-                screen: perScreen.screenInfo
-                x: perScreen.screenX
-                y: perScreen.screenY + perScreen.screenHeight - height
-                width: perScreen.screenWidth
-                height: Math.max(1, surfaceImplicitHeight)
-                visible: surface !== null
-                LayerShell.Window.layer: LayerShell.Window.LayerTop
-                LayerShell.Window.anchors: LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorLeft
-                                           | LayerShell.Window.AnchorRight
-                LayerShell.Window.exclusionZone: surface && surface.exclusiveZone !== undefined ? surface.exclusiveZone : 0
-                // Keyboard mode (Super+B): exclusive, so the panel gets the
-                // keyboard without a click and keeps it until it lets go
-                // (the compositor then refocuses the previous window). A
-                // context menu opened with the pointer: on demand.
-                readonly property bool keyboardMode: surface !== null && surface.keyboardMode === true
-                LayerShell.Window.keyboardInteractivity: keyboardMode ? LayerShell.Window.KeyboardInteractivityExclusive
-                                                         : surface && surface.menuOpen
-                                                         ? LayerShell.Window.KeyboardInteractivityOnDemand
-                                                         : LayerShell.Window.KeyboardInteractivityNone
-                onKeyboardModeChanged: if (keyboardMode) requestActivate()
-                // Whole window while a menu is open (outside click closes it),
-                // else only the visible panel (and its toast).
-                inputRects: !surface ? null
-                    : surface.menuOpen ? [Qt.rect(0, 0, width, height)]
-                    : surface.inputRects ? surface.inputRects : [surface.inputRect]
-                // Output-local coordinates for ShellState; only the panel on
-                // the active output publishes (and answers Super+B).
-                Binding { target: panelWin.surface; when: panelWin.surface !== null; property: "screenHeight"; value: perScreen.screenHeight }
-                Binding { target: panelWin.surface; when: panelWin.surface !== null; property: "publish"; value: perScreen.active }
-                Connections {
-                    target: panelWin
-                    enabled: !shell.firstFrame
-                    function onFrameSwapped() { shell._barFrame(); }
-                }
-            }
-        }
+        delegate: ScreenWindows { shell: shell }
     }
 
     // ---- active-screen surfaces --------------------------------------------------------
@@ -549,6 +245,7 @@ QtObject {
     // Mapped as soon as there is a popup, even at 1×1: layouts only compute
     // implicit sizes once polished in a visible window.
     readonly property Window notificationPopups: LayerWindow {
+        shell: shell
         surfaceType: "NotificationPopups"
         namespace: "lugh-notifications"
         onActiveScreen: true
@@ -568,26 +265,32 @@ QtObject {
             : [Qt.rect(0, padTop, surfaceImplicitWidth, surfaceImplicitHeight)]
     }
     readonly property Window launcher: OverlayWindow {
+        shell: shell
         surfaceType: "Launcher"; namespace: "lugh-launcher"
         order: 1; stateKey: "launcherOpen"; wanted: ShellState.launcherOpen
     }
     readonly property Window controlCenter: OverlayWindow {
+        shell: shell
         surfaceType: "ControlCenter"; namespace: "lugh-controlcenter"
         order: 2; stateKey: "controlCenterOpen"; wanted: ShellState.controlCenterOpen
     }
     readonly property Window notificationCenter: OverlayWindow {
+        shell: shell
         surfaceType: "NotificationCenter"; namespace: "lugh-notification-center"
         order: 3; stateKey: "notificationCenterOpen"; wanted: ShellState.notificationCenterOpen
     }
     readonly property Window lughMenu: OverlayWindow {
+        shell: shell
         surfaceType: "LughMenu"; namespace: "lugh-menu"
         order: 4; stateKey: "lughMenuOpen"; wanted: ShellState.lughMenuOpen
     }
     readonly property Window overview: OverlayWindow {
+        shell: shell
         surfaceType: "Overview"; namespace: "lugh-overview"
         order: 6; stateKey: "overviewOpen"; wanted: ShellState.overviewOpen
     }
     readonly property Window customize: OverlayWindow {
+        shell: shell
         surfaceType: "Customize"; namespace: "lugh-customize"
         order: 7; stateKey: "customizeOpen"; wanted: ShellState.customizeOpen
         onDemand: true
