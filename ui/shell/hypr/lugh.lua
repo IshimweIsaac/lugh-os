@@ -1,4 +1,4 @@
--- Lugh OS: Hyprland configuration for Lugh mode (Phase 1, ADR-012).
+-- Lugh OS: Hyprland configuration for Lugh mode (Phase 1).
 --
 -- Target: Hyprland 0.55.2 (Debian trixie-backports, 0.55.2+ds-1~bpo13+1).
 --         Also verified against 0.57.0 (Debian sid).
