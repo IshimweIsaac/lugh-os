@@ -197,7 +197,7 @@ key esc; sleep 0.5
 key meta_l-l
 expect_layer "Super+L locks the session" lugh-lock mapped "no lugh-lock layer" 12
 sleep 2; shot 07-lock.png
-# A shell crash while locked must come back locked (ADR-029).
+# A shell crash while locked must come back locked.
 if ms="$(kill_shell)" && [[ "$ms" =~ ^[0-9]+$ ]]; then
   sleep 1.5
   if locked; then record "shell killed while locked: still locked" pass "lock screen back ${ms} ms after SIGKILL"
