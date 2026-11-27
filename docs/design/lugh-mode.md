@@ -1,6 +1,6 @@
 # Lugh mode — design language v2 ("Liquid")
 
-> Status: **Accepted** (ADR-028) · Applies to `lugh-shell` in **Lugh mode**; it overrides [DESIGN-SYSTEM](../DESIGN-SYSTEM.md) §8 for this mode. Tokens and states otherwise follow DESIGN-SYSTEM.
+> Status: **Accepted** · Applies to `lugh-shell` in **Lugh mode**; it overrides [DESIGN-SYSTEM](../DESIGN-SYSTEM.md) §8 for this mode. Tokens and states otherwise follow DESIGN-SYSTEM.
 
 Lugh mode is its own desktop, not a copy. Three ideas carry it.
 
