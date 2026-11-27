@@ -1,6 +1,6 @@
 # Lugh Tasks (Task + Service Manager) — Spec
 
-> Status: **Draft** · Owner phase: **2** (Shield actions wired in **4**) · Related ADRs: ADR-006, ADR-007, ADR-015, ADR-017, ADR-020
+> Status: **Draft** · Owner phase: **2** (Shield actions wired in **4**)
 
 ## Purpose
 
@@ -15,7 +15,7 @@ A task manager as friendly as Windows Task Manager, as deep as Process Explorer,
 | ID | Requirement |
 |---|---|
 | FR-1 | Tabs: Apps, Processes, Performance, Services, Startup, Logs, Users. |
-| FR-2 | **Apps** groups processes by systemd scope (ADR-015): icon, name, CPU, RAM, GPU, disk, network, energy impact. Bridge bottles, Shield sessions and Flatpaks are badged. Primary action: End task. |
+| FR-2 | **Apps** groups processes by systemd scope: icon, name, CPU, RAM, GPU, disk, network, energy impact. Bridge bottles, Shield sessions and Flatpaks are badged. Primary action: End task. |
 | FR-3 | **Processes:** tree or flat list with selectable columns (PID, user, CPU, PSS/RSS, GPU, VRAM, disk R/W, net, threads, nice, I/O priority, unit, command line, start time, state). |
 | FR-4 | Process actions: End, Kill, Suspend/Resume (scope freeze, else SIGSTOP), nice, ionice, affinity, open location, details (open files, maps, sockets, env with secrets masked), and Shield actions (Phase 4). |
 | FR-5 | **Performance:** CPU (total, per core, frequency), RAM/swap/zram, GPU (use, VRAM, clocks, temperature, power), disks, network per interface, hwmon temperatures and fans, battery, PSI. Windows Task Manager layout: list with mini-graphs left, large graph right. |
