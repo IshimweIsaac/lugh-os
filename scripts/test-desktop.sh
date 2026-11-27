@@ -42,8 +42,8 @@ VNC="$VMDIR/vnc.sock"
 SERIAL="$LOGS/serial.log"
 PASSWORD="${LIVE_PASSWORD:-live}"
 
-log()  { printf 'test-desktop: %s\n' "$*" >&2; }
-die()  { printf 'test-desktop: error: %s\n' "$*" >&2; exit 2; }
+# shellcheck source=scripts/lib/desktop-test.sh
+source "$ROOT/scripts/lib/desktop-test.sh"
 
 iso="${ISO:-$OUT/lugh.iso}"
 gl="${QEMU_GL:-auto}"
@@ -68,108 +68,9 @@ export QEMU_ACCEL
 if [[ "$QEMU_ACCEL" == kvm ]]; then slow=1; else slow=4; fi
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-$((300 * slow))}"
 
-vm()  { python3 "$ROOT/scripts/lib/vm.py" --qmp "$QMP" --agent "$AGENT" --vnc "$VNC" "$@"; }
-# g <command>: run as root in the guest.  gu <command>: as the desktop user.
-g()   { vm run --timeout "${GT:-40}" "$1"; }
-gu()  { g "as-user $(printf '%q' "$1")"; }
-key() { vm key "$@"; }
-shot() { vm shot "$SHOTS/$1" && log "  screenshot out/vm-shots/$1"; }
-now_ms() { date +%s%3N; }
-
 qemu_pid=""
-# shellcheck disable=SC2329  # called from the traps below
-stop_vm() {
-  ((keep)) && return 0
-  [[ -n "$qemu_pid" ]] || return 0
-  vm quit >/dev/null 2>&1 || true
-  for _ in $(seq 1 30); do kill -0 "$qemu_pid" 2>/dev/null || break; sleep 0.1; done
-  kill -KILL "$qemu_pid" 2>/dev/null || true
-  wait "$qemu_pid" 2>/dev/null || true
-  qemu_pid=""
-}
 trap stop_vm EXIT
 trap 'stop_vm; exit 130' INT TERM
-
-# --- results --------------------------------------------------------------------
-names=() results=() details=()
-failed=0
-record() { # record <name> <pass|FAIL|skip> <detail>
-  names+=("$1"); results+=("$2"); details+=("${3:-}")
-  [[ "$2" == FAIL ]] && failed=1
-  log "$(printf '%-34s %-4s %s' "$1" "$2" "${3:-}")"
-}
-# check <name> <detail-on-pass> <command...>: pass when the command succeeds.
-check() {
-  local name="$1" detail="$2" out; shift 2
-  if out="$("$@" 2>&1)"; then record "$name" pass "$detail"
-  else record "$name" FAIL "$(printf '%s' "$out" | tr '\n' ' ' | cut -c1-160)"; fi
-}
-
-# marker_count <text>: how often a marker is in the serial log so far.
-marker_count() { grep -ac "$1" "$SERIAL" 2>/dev/null || true; }
-# wait_marker <text> <count> <timeout s>
-wait_marker() {
-  local deadline=$(( $(date +%s) + $3 ))
-  while (( $(marker_count "$1") < $2 )); do
-    (( $(date +%s) < deadline )) || return 1
-    if [[ -n "$qemu_pid" ]] && ! kill -0 "$qemu_pid" 2>/dev/null; then return 1; fi
-    sleep 0.5
-  done
-}
-# wait_guest <timeout s> <command>: until the guest command succeeds.
-wait_guest() {
-  local deadline=$(( $(date +%s) + $1 ))
-  until g "$2" >/dev/null 2>&1; do
-    (( $(date +%s) < deadline )) || return 1
-    sleep 0.5
-  done
-}
-layer_mapped() { gu 'hyprctl layers' | grep -q "namespace: $1\b"; }
-layer_gone()   { ! layer_mapped "$1"; }
-# wait_layer <namespace> <mapped|gone> [timeout s]
-wait_layer() {
-  local deadline=$(( $(date +%s) + ${3:-8} ))
-  while :; do
-    if [[ "$2" == mapped ]]; then layer_mapped "$1" && return 0; else layer_gone "$1" && return 0; fi
-    (( $(date +%s) < deadline )) || return 1
-    sleep 0.4
-  done
-}
-
-# active_ws: id of the focused workspace.
-active_ws() { gu 'hyprctl -j activeworkspace' | tr -d '\r' | python3 -c 'import json,sys; t=sys.stdin.read(); print(json.loads(t[t.index("{"):t.rindex("}")+1])["id"])'; }
-# win_fits <class regex> [title regex]: the newest matching window lies inside
-# its monitor's usable area (monitor minus the reserved panel strip, with room
-# for a server-side title bar above it when it has one). Prints the geometry.
-# shellcheck disable=SC2329  # run through check()
-win_fits() {
-  local json
-  json="$(gu 'hyprctl -j monitors; echo @@SPLIT@@; hyprctl -j clients; echo @@SPLIT@@; hyprctl -j layers; echo @@SPLIT@@; hyprctl plugin list 2>/dev/null')" || { echo "hyprctl failed"; return 1; }
-  python3 - "$1" "${2:-.}" "$json" <<'PY'
-import json, re, sys
-cls, title, raw = sys.argv[1], sys.argv[2], sys.argv[3].replace("\r", "")
-mons, clients, layers, plugins = raw.split("@@SPLIT@@")[:4]
-mons, clients, layers = json.loads(mons), json.loads(clients), json.loads(layers)
-win = [c for c in clients if re.search(cls, c.get("class", ""), re.I) and re.search(title, c.get("title", ""), re.I) and c.get("mapped", True)]
-if not win:
-    print(f"no window of class {cls}"); sys.exit(1)
-c = min(win, key=lambda c: c.get("focusHistoryID", 99))
-m = next(m for m in mons if m["id"] == c["monitor"])
-s = m.get("scale", 1) or 1
-lw, lh = m["width"] / s, m["height"] / s
-if m.get("transform", 0) % 2: lw, lh = lh, lw
-l, t, r, b = m.get("reserved", [0, 0, 0, 0])
-x0, y0, x1, y1 = m["x"] + l, m["y"] + t, m["x"] + lw - r, m["y"] + lh - b
-# the panel's own layer: its top edge (the reserved strip is what Hyprland uses)
-dock = [v for mon in layers.values() for lvl in mon["levels"].values() for v in lvl if v.get("namespace") == "lugh-dock"]
-bar = 26 if "hyprbars" in plugins else 0
-(x, y), (w, h) = c["at"], c["size"]
-print(f"{c['class']} at {x},{y} size {w}x{h}; usable {x0:.0f},{y0:.0f}-{x1:.0f},{y1:.0f} (reserved {l},{t},{r},{b}); "
-      f"panel layer {[(d['x'], d['y'], d['w'], d['h']) for d in dock]}; floating {c.get('floating')}")
-ok = x >= x0 - 1 and y - bar >= y0 - 1 and x + w <= x1 + 1 and y + h <= y1 + 1 and b > 0
-sys.exit(0 if ok else 1)
-PY
-}
 
 mkdir -p "$SHOTS" "$LOGS" "$VMDIR"
 
@@ -189,7 +90,7 @@ else
     >"$LOGS/qemu.log" 2>&1 &
   qemu_pid=$!
   if wait_marker "LUGH-MARK: session-ready" 1 "$BOOT_TIMEOUT"; then
-    boot_s=$(awk -v ms=$(( $(now_ms) - start )) 'BEGIN { printf "%.1f", ms / 1000 }')
+    boot_s=$(secs_since "$start")
     record "boot to desktop (autologin)" pass "${boot_s}s from QEMU start to the shell's first frame"
   else
     boot_s="n/a"
@@ -205,14 +106,6 @@ else
   record "guest agent" pass ""
 fi
 
-collect_logs() {
-  GT=60 g 'journalctl -b --no-pager -o short-monotonic' >"$LOGS/journal.log" 2>&1 || true
-  GT=60 gu 'journalctl --user -b -u lugh-shell --no-pager -o short-monotonic' >"$LOGS/lugh-shell.log" 2>&1 || true
-  GT=60 g 'journalctl -b -u greetd --no-pager -o short-monotonic' >"$LOGS/greeter.log" 2>&1 || true
-  GT=60 g 'journalctl -b -t lugh-hyprland -t lugh-session --no-pager -o short-monotonic' >"$LOGS/hyprland-journal.log" 2>&1 || true
-  gu 'cat "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/hyprland.log"' >"$LOGS/hyprland.log" 2>&1 || true
-  g 'systemctl --failed --no-pager; echo; loginctl list-sessions --no-pager; echo; free -m; echo; dpkg-query -W hyprland lugh-shell lugh-greeter lugh-session greetd cage' >"$LOGS/system.txt" 2>&1 || true
-}
 
 if ((boot_only)); then
   shot 01-desktop.png || true
@@ -245,39 +138,39 @@ record "memory used after login" pass "${mem_login:-?} MB (whole VM, no apps ope
 
 # --- 02/03 launcher -------------------------------------------------------------
 key meta_l-spc
-if wait_layer lugh-launcher mapped; then record "Super+Space opens the launcher" pass ""; else record "Super+Space opens the launcher" FAIL "no lugh-launcher layer"; fi
+expect_layer "Super+Space opens the launcher" lugh-launcher mapped "no lugh-launcher layer"
 sleep 1.2; shot 02-launcher.png
 vm type fire
 sleep 1.5; shot 03-launcher-results.png
 key esc; sleep 0.4; key esc
-if wait_layer lugh-launcher gone; then record "Esc closes the launcher" pass ""; else record "Esc closes the launcher" FAIL "lugh-launcher still mapped"; fi
+expect_layer "Esc closes the launcher" lugh-launcher gone "lugh-launcher still mapped"
 
 # --- 04 control center ----------------------------------------------------------
 key meta_l-c
-if wait_layer lugh-controlcenter mapped; then record "Super+C opens the control center" pass ""; else record "Super+C opens the control center" FAIL "no lugh-controlcenter layer"; fi
+expect_layer "Super+C opens the control center" lugh-controlcenter mapped "no lugh-controlcenter layer"
 sleep 1.2; shot 04-controlcenter.png
 key esc
-if wait_layer lugh-controlcenter gone; then record "Esc closes the control center" pass ""; else record "Esc closes the control center" FAIL "still mapped"; fi
+expect_layer "Esc closes the control center" lugh-controlcenter gone "still mapped"
 
 # --- 05 notification center -----------------------------------------------------
 key meta_l-n
-if wait_layer lugh-notification-center mapped; then record "Super+N opens notifications" pass ""; else record "Super+N opens notifications" FAIL "no lugh-notification-center layer"; fi
+expect_layer "Super+N opens notifications" lugh-notification-center mapped "no lugh-notification-center layer"
 sleep 1.2; shot 05-notifications.png
 key esc
 wait_layer lugh-notification-center gone || true
 
 # --- 06 toast -------------------------------------------------------------------
 check "notify-send accepted" "" gu 'notify-send -a "Lugh test" "Hello from the test" "The notification service is running."'
-if wait_layer lugh-notifications mapped 10; then record "notification toast shown" pass ""; else record "notification toast shown" FAIL "no lugh-notifications layer"; fi
+expect_layer "notification toast shown" lugh-notifications mapped "no lugh-notifications layer" 10
 sleep 1; shot 06-toast.png
 sleep 6
 
 # --- 15/16/17 overview, workspaces, panel keyboard focus --------------------------
 key meta_l-tab
-if wait_layer lugh-overview mapped; then record "Super+Tab opens the overview" pass ""; else record "Super+Tab opens the overview" FAIL "no lugh-overview layer"; fi
+expect_layer "Super+Tab opens the overview" lugh-overview mapped "no lugh-overview layer"
 sleep 1.2; shot 15-overview.png
 key esc
-if wait_layer lugh-overview gone; then record "Esc closes the overview" pass ""; else record "Esc closes the overview" FAIL "lugh-overview still mapped"; fi
+expect_layer "Esc closes the overview" lugh-overview gone "lugh-overview still mapped"
 
 ws_before="$(active_ws 2>/dev/null)"
 key ctrl-meta_l-right; sleep 1
@@ -301,22 +194,8 @@ key esc; wait_layer lugh-menu gone 4 || { key esc; wait_layer lugh-menu gone 4 |
 key esc; sleep 0.5
 
 # --- 07/08 lock -----------------------------------------------------------------
-locked() { gu 'hyprctl layers | grep -q "namespace: lugh-lock"'; }
-# kill_shell: SIGKILL lugh-shell, print the ms until the new shell's first frame.
-kill_shell() {
-  GT=40 g 't0=$(cut -d" " -f1 /proc/uptime)
-as-user "systemctl --user kill -s KILL lugh-shell.service"
-for i in $(seq 150); do
-  t1=$(journalctl -b -t lugh-shell -o short-monotonic --no-pager -g "LUGH-MARK: session-ready" | tail -n1 | sed "s/^\[ *\([0-9.]*\)\].*/\1/")
-  if awk -v a="$t0" -v b="${t1:-0}" "BEGIN { exit !(b > a) }"; then
-    awk -v a="$t0" -v b="$t1" "BEGIN { printf \"%d\\n\", (b - a) * 1000 }"; exit 0
-  fi
-  sleep 0.1
-done
-exit 1' | tr -d '\r' | tail -n1
-}
 key meta_l-l
-if wait_layer lugh-lock mapped 12; then record "Super+L locks the session" pass ""; else record "Super+L locks the session" FAIL "no lugh-lock layer"; fi
+expect_layer "Super+L locks the session" lugh-lock mapped "no lugh-lock layer" 12
 sleep 2; shot 07-lock.png
 # A shell crash while locked must come back locked (ADR-029).
 if ms="$(kill_shell)" && [[ "$ms" =~ ^[0-9]+$ ]]; then
@@ -343,7 +222,7 @@ else
   record "Ctrl+Alt+T: foot in an app-lugh scope" FAIL "no foot window after 20s"
 fi
 sleep 1; shot 11-foot.png
-if gu 'hyprctl plugin list' 2>/dev/null | grep -qi hyprbars; then
+if has_hyprbars; then
   check "foot has a Lugh title bar" "" gu 'hyprctl decorations class:foot | grep -qi bar'
 fi
 key meta_l-up; sleep 1.2
@@ -374,14 +253,14 @@ else
   record "launcher starts Firefox in a scope" FAIL "no Firefox window after $((90 * slow))s"
 fi
 sleep 6; shot 12-firefox.png
-if gu 'hyprctl plugin list' 2>/dev/null | grep -qi hyprbars; then
+if has_hyprbars; then
   check "Firefox draws its own frame (no Lugh bar)" "" gu '! hyprctl decorations class:firefox | grep -qi bar'
 fi
 # Files (pcmanfm-qt, Qt 6) through Super+E: decorated by the compositor.
 key meta_l-e
 if wait_guest $((30 * slow)) 'as-user "hyprctl clients" | grep -qi "class: pcmanfm-qt"'; then
   sleep 2; record "Super+E opens Files" pass ""
-  if gu 'hyprctl plugin list' 2>/dev/null | grep -qi hyprbars; then
+  if has_hyprbars; then
     check "Files (Qt 6) has a Lugh title bar" "" gu 'hyprctl decorations class:pcmanfm-qt | grep -qi bar'
   fi
 else
@@ -439,7 +318,7 @@ n_ready=$(marker_count "LUGH-MARK: session-ready")
 t0=$(now_ms)
 gu 'hyprctl dispatch "hl.dsp.exit()"' >/dev/null 2>&1 || true
 if wait_marker "LUGH-MARK: greeter-ready" $((n_greeter + 1)) $((60 * slow)); then
-  record "log out shows the sign-in screen" pass "$(awk -v ms=$(( $(now_ms) - t0 )) 'BEGIN { printf "%.1f", ms / 1000 }')s"
+  record "log out shows the sign-in screen" pass "$(secs_since "$t0")s"
 else
   record "log out shows the sign-in screen" FAIL "no 'LUGH-MARK: greeter-ready' on the serial console"
 fi
@@ -451,7 +330,7 @@ n_ready=$(marker_count "LUGH-MARK: session-ready")
 t0=$(now_ms)
 vm type "$PASSWORD"; key ret
 if wait_marker "LUGH-MARK: session-ready" $((n_ready + 1)) $((60 * slow)); then
-  login_s=$(awk -v ms=$(( $(now_ms) - t0 )) 'BEGIN { printf "%.1f", ms / 1000 }')
+  login_s=$(secs_since "$t0")
   record "password logs in from the greeter" pass "${login_s}s from Enter to the shell's first frame"
 else
   login_s="n/a"
