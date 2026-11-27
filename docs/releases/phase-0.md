@@ -6,7 +6,7 @@
 
 The factory every later phase builds on: `make iso` on a clean checkout gives a branded, bootable Lugh live ISO (Debian 13 trixie). It boots in QEMU under UEFI, UEFI with Secure Boot and legacy BIOS, reaching a console login that says "Lugh". There is no desktop yet.
 
-- **Repo skeleton:** README, GPL-3.0-or-later `LICENSE` (pending ADR-022), CONTRIBUTING (Conventional Commits, DCO), `.editorconfig`, `.gitattributes`, `VERSION` = `0.0`.
+- **Repo skeleton:** README, GPL-3.0-or-later `LICENSE`, CONTRIBUTING (Conventional Commits, DCO), `.editorconfig`, `.gitattributes`, `VERSION` = `0.0`.
 - **Rust workspace:** toolchain pinned to 1.99.0, and the `lugh-common` crate (`tracing` logging, XDG/TOML config, zbus D-Bus helpers).
 - **`ui/hello`:** a cxx-qt 0.10 + QML smoke app, styled to DESIGN-SYSTEM. It is not shipped in the ISO.
 - **Branding (`branding/`):**
@@ -73,7 +73,7 @@ Other checks:
 
 ## Known issues and follow-ups
 
-- **GRUB theme without Inter under Secure Boot.** Debian's signed GRUB won't load external font files, so on SB machines the menu is in Unifont; this also affects installed systems. Options: accept it, or ship a GRUB build with the fonts in its signed memdisk (needs our own signing; see ADR-001/002).
+- **GRUB theme without Inter under Secure Boot.** Debian's signed GRUB won't load external font files, so on SB machines the menu is in Unifont; this also affects installed systems. Options: accept it, or ship a GRUB build with the fonts in its signed memdisk (needs our own signing).
 - **No Plymouth splash in BIOS mode (QEMU std-vga).** The ISOLINUX splash stays on screen until the text console appears. This was not investigated, and real BIOS hardware is untested.
 - **Large initrd (134 MB).** The kernel and initrd load takes about 5 s in GRUB (a black screen after the menu). Trimming the firmware in the initramfs (e.g. `MODULES=dep`, or dropping non-boot firmware) would cut boot time. Phase 1 performance work.
 - **Secure Boot is verified only in QEMU with OVMF's Microsoft keys**, not on real hardware (part of the manual checklist).
@@ -85,7 +85,6 @@ Other checks:
   - `/etc/issue.net`, which still says Debian;
   - a licence statement for the logo;
   - a dark/symbolic app icon.
-- **ADR-022 (licence) is still Proposed**, and the `LICENSE` file assumes GPL-3.0-or-later.
 - **Encrypted root with an unencrypted `/boot`:** GRUB can't read `/usr/share/grub/themes/lugh`. The Phase 1 installer should copy the theme to `/boot/grub/themes/`.
 - **Manual checklist not done:** booting real hardware from USB, Wi-Fi via `nmtui`, and the GRUB theme at 1080p/4K on a real screen.
 - **Dev builds only:** local ISOs are signed with the throwaway dev key ("Lugh DEV KEY - NOT FOR RELEASE") and must not be published.
