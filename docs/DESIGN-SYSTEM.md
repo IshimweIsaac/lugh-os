@@ -1,15 +1,14 @@
 # Lugh: Design System
 
-The visual and interaction language for every Lugh surface: the shell, apps, installer, greeter, boot and the Windows Setup. It is implemented as the shared QML module **LughUI** (`ui/components/`).
+The visual and interaction language for every Lugh surface, implemented as the QML module **LughUI** (`ui/components/`, API in [API.md](../ui/components/API.md)). Token values live in `Theme.qml`; this page is the intent.
 
 ## 1. Personality
 
-**Warm, bright, crafted, calm.** Lugh is the god of light and of craft. Surfaces are clean and quiet. One amber accent marks what matters. Motion feels physical, never showy.
+**Warm, bright, crafted, calm.** Surfaces are quiet; one amber accent marks what matters; motion feels physical, never showy.
 
-Rules of thumb:
 - One accent per screen. Amber means action, focus or selection, never decoration.
 - Hierarchy comes from type and spacing first, color second.
-- Use blur and translucency only on the shell (bar, dock, launcher, control center), never inside app content.
+- Use blur and translucency only on shell surfaces (panel, launcher, quick panel), never inside app content.
 - No gradients as fills. The only exception is the default wallpaper.
 
 ## 2. Color
@@ -90,13 +89,12 @@ Tabular numerals (`tnum`) are used in Tasks, clocks and anywhere numbers update 
 - Easing: spring (stiffness 400, damping 32) for movement, `cubic-bezier(0.2, 0, 0, 1)` for fades.
 - Window open scales from 0.94 to 1 with a fade. Close scales to 0.96 with a fade. Minimizing to the dock uses a short genie-like motion. All of this is configurable per mode.
 - **Reduce motion** (Settings → Accessibility, and also follows the system flag) replaces movement with 100 ms cross-fades.
-- Animations must hold full refresh rate. A dropped frame counts as a bug (VISION §12).
+- Animations must hold full refresh rate. A dropped frame counts as a bug (VISION §11).
 
 ## 6. Iconography
 
 - App icons: rounded-square (squircle) silhouette, consistent across the dock and launcher. Third-party icons are shown as-is, on a subtle plate if they aren't square.
 - Symbolic icons: 16/20/24 px, 1.5 px stroke, rounded caps. Base set: **Phosphor** or **Lucide** (open licenses), extended with Lugh glyphs (shield, bridge, lughfile).
-- The logo is supplied by the founder. Slots are listed in §9.
 
 ## 7. States (every interactive component must implement all of these)
 
@@ -111,34 +109,22 @@ Tabular numerals (`tnum`) are used in Tasks, clocks and anywhere numbers update 
 | empty | illustration-free message + one primary action ("No bottles yet — Install a Windows app") |
 | error | inline message with `danger` icon, plain-language cause, and a recovery action |
 
-## 8. The three desktop modes (visual spec)
+## 8. The three desktop modes
 
-> **Lugh mode is specified in [design/lugh-mode.md](design/lugh-mode.md)** (ADR-028): floating glass islands instead of a top bar, panels that morph out of the island you touched, compact icon-first controls. Where the "Lugh" column below disagrees (bar, dock size, launcher, OSD), the design doc wins. The table's "Lugh" bar/dock/launcher rows now describe the planned **Mac-like** mode; **Classic** is the Windows-like mode.
+**Lugh** (default) follows its own design language, [design/lugh-mode.md](design/lugh-mode.md) (ADR-028). The other modes are planned:
 
-| | **Lugh** (default) | **Classic** | **Focus** |
+| | **Mac-like** | **Classic** (Windows-like) | **Focus** |
 |---|---|---|---|
-| Bar | top, 30 px, glass; app menu left, status right | none (merged into the taskbar) | top, 24 px, solid or hidden; workspaces, clock, tray |
-| Dock / taskbar | bottom-center floating dock, 56 px icons, magnify optional, auto-hide optional | bottom taskbar 44 px, Start button left, pinned apps, tray and clock right | none |
-| Launcher | Spotlight-style centered search (Super+Space) | Start menu (Super): pinned grid, all apps, search, power | keyboard runner (Super+Space), minimal |
-| Windows | floating, rounded 14 px, soft shadow, buttons on the left (close/min/max, color-coded with icons on hover) | floating, buttons on the right, snap layouts on maximize-hover | tiled with gaps, 2 px accent border on focus, no titlebars by default |
-| Tiling | optional (Super+T toggles per workspace) | snap only | default; dwindle and master layouts |
-| Workspaces | horizontal, 3-finger swipe, overview (Super+Tab) | Task View (Super+Tab) | numbered (Super+1..9), animated slide |
-| Window buttons side | left | right | n/a (keyboard) |
+| Bar | top, 30 px, glass; app menu left, status right | merged into the taskbar | top, 24 px, solid or hidden |
+| Dock / taskbar | bottom-center dock, 56 px icons | bottom taskbar 44 px, Start left, tray and clock right | none |
+| Launcher | centered search (Super+Space) | Start menu (Super) | keyboard runner (Super+Space) |
+| Windows | floating, buttons left | floating, buttons right, snap layouts | tiled with gaps, 2 px accent border on focus, no title bars |
+| Tiling | optional (Super+T per workspace) | snap only | default; dwindle and master |
+| Workspaces | horizontal, swipe, overview (Super+Tab) | Task View (Super+Tab) | numbered (Super+1..9) |
 
-## 9. Brand asset slots (to be filled by the founder)
+## 9. Brand assets
 
-| Asset | Format | Sizes |
-|---|---|---|
-| Logo mark | SVG (single color + full color) | n/a |
-| Wordmark | SVG | n/a |
-| App/launcher icon | SVG | 16–512 |
-| GRUB theme logo | PNG | 256, 512 |
-| Plymouth logo | PNG | 128, 256 (light and dark) |
-| Installer/welcome hero | SVG | n/a |
-| Windows Setup icon | ICO | 16–256 |
-| Default wallpapers | PNG/JPEG | 3840×2160 + 2560×1600, light and dark variants |
-
-The founder's logo is in `branding/logo/` (see ADR-025). Its sun amber `#EE9A2E` is part of the art and is not the UI `accent` token.
+The logo lives in `branding/logo/` as SVG sources; `make brand-assets` renders the PNGs (GRUB, Plymouth, icons). Its sun amber `#EE9A2E` belongs to the art and is not the UI `accent` (ADR-025). Logo, wordmark and lockup each have light, dark and mono variants; see `branding/logo/README.md`.
 
 ## 10. Accessibility
 
