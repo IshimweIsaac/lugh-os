@@ -1,6 +1,6 @@
 # System Base — Spec
 
-> Status: **Draft** (partly implemented: base, branding, Minimal package set) · Owner phases: **0** (base, Btrfs layout, branding), **1** (profiles), **3** (update center) · Related ADRs: ADR-001, ADR-003, ADR-004, ADR-009, ADR-011, ADR-013, ADR-014, ADR-020, ADR-021, ADR-023, ADR-026
+> Status: **Draft** (partly implemented: base, branding, Minimal package set) · Owner phases: **0** (base, Btrfs layout, branding), **1** (profiles), **3** (update center)
 
 ## Purpose
 
@@ -12,15 +12,15 @@ Live ISO package lists: `iso/config/package-lists/`. Profile meta-packages: `pac
 
 | ID | Requirement |
 |---|---|
-| FR-1 | Debian 13 trixie amd64, `main contrib non-free non-free-firmware` (ADR-001). |
+| FR-1 | Debian 13 trixie amd64, `main contrib non-free non-free-firmware`. |
 | FR-2 | Profiles Minimal or Standard, plus combinable extras Gaming and Developer ([installer](installer.md) §Profiles). |
 | FR-3 | Common Wi-Fi, Bluetooth, GPU, audio firmware and CPU microcode by default. |
-| FR-4 | Btrfs layout below, snapper pre/post on every apt transaction, bootable snapshots (ADR-009). |
+| FR-4 | Btrfs layout below, snapper pre/post on every apt transaction, bootable snapshots. |
 | FR-5 | zram swap, no disk swap. |
-| FR-6 | Firefox from Mozilla's apt repo, pinned over `firefox-esr` (ADR-011). |
-| FR-7 | No office suite (ADR-013). |
+| FR-6 | Firefox from Mozilla's apt repo, pinned over `firefox-esr`. |
+| FR-7 | No office suite. |
 | FR-8 | Security updates install automatically after a snapshot; others go through the Update Center. |
-| FR-9 | Inbound denied by default (firewalld, ADR-023), AppArmor enforcing, no SSH server. |
+| FR-9 | Inbound denied by default (firewalld), AppArmor enforcing, no SSH server. |
 | FR-10 | Secure Boot works with Debian's signed shim/GRUB/kernel; DKMS modules signed with an enrolled MOK. |
 | FR-11 | `/etc/os-release` says Lugh with `ID_LIKE=debian`. |
 | FR-12 | No telemetry; no `popularity-contest`. |
@@ -38,16 +38,16 @@ Live ISO package lists: `iso/config/package-lists/`. Profile meta-packages: `pac
 |---|---|
 | Boot | `linux-image-amd64`, `grub-efi-amd64-signed`, `shim-signed`, `plymouth`, `grub-btrfs` (in trixie? else Lugh repo) |
 | Firmware | `firmware-linux`, `-misc-nonfree`, `-iwlwifi`, `-realtek`, `-atheros`, `-brcm80211`, `-amd-graphics`, `-sof-signed`, `intel-microcode`, `amd64-microcode` |
-| Session | `greetd`, `lugh-greeter`, `lugh-session`, `lugh-shell`, `lugh-branding`, `lugh-hyprbars`, Hyprland from trixie-backports (interim, ADR-012, ADR-026), `xwayland` |
-| Plumbing (ADR-020) | PipeWire + WirePlumber, NetworkManager, BlueZ, upower, power-profiles-daemon, polkit, gnome-keyring, xdg-desktop-portal (+ gtk, hyprland), fwupd, flatpak, packagekit |
+| Session | `greetd`, `lugh-greeter`, `lugh-session`, `lugh-shell`, `lugh-branding`, `lugh-hyprbars`, Hyprland from trixie-backports (interim), `xwayland` |
+| Plumbing | PipeWire + WirePlumber, NetworkManager, BlueZ, upower, power-profiles-daemon, polkit, gnome-keyring, xdg-desktop-portal (+ gtk, hyprland), fwupd, flatpak, packagekit |
 | Filesystem | `btrfs-progs`, `snapper`, `dosfstools`, `ntfs-3g`, `exfatprogs`, `cryptsetup`, `udisks2` |
 | Memory / security | `zram-tools`, `systemd-oomd`, `apparmor`, `firewalld`, `unattended-upgrades` |
-| Fonts (ADR-021) | `fonts-inter`, `fonts-jetbrains-mono`, `fonts-noto-core`, `fonts-noto-color-emoji` |
-| Apps (ADR-024) | `firefox`, `vlc`, `foot`, `pcmanfm-qt` (shown as Files) |
+| Fonts | `fonts-inter`, `fonts-jetbrains-mono`, `fonts-noto-core`, `fonts-noto-color-emoji` |
+| Apps | `firefox`, `vlc`, `foot`, `pcmanfm-qt` (shown as Files) |
 
 Lugh Settings, Tasks and the `lugh` CLI are desktop parts and ship in Minimal too; only the Store and Bridge UIs are left out (`lugh profile add standard` adds them).
 
-**Standard** adds light Qt apps (ADR-024): `qimgv`, `qpdfview`, `lxqt-archiver` (+ `7zip`, `unrar-free`), `featherpad`, `qalculate-qt`; printing (`cups`, `ipp-usb`, `avahi-daemon`, `printer-driver-gutenprint`); GStreamer codecs and thumbnailers; `lugh-store`, `lugh-bridge`, `lugh-welcome`.
+**Standard** adds light Qt apps: `qimgv`, `qpdfview`, `lxqt-archiver` (+ `7zip`, `unrar-free`), `featherpad`, `qalculate-qt`; printing (`cups`, `ipp-usb`, `avahi-daemon`, `printer-driver-gutenprint`); GStreamer codecs and thumbnailers; `lugh-store`, `lugh-bridge`, `lugh-welcome`.
 
 **Gaming** adds `steam-installer` (enables i386), i386 Mesa, `gamemode`, `mangohud`, controller udev rules, Bridge gaming runtime.
 
@@ -59,7 +59,7 @@ Enabled: greetd, NetworkManager, bluetooth (only with an adapter), upower, power
 
 Off or absent: ssh, ModemManager (only if a WWAN modem is found), cups-browsed until a printer is added, NetworkManager-wait-online. Lugh daemons are D-Bus-activated, never always-on.
 
-## Btrfs layout (ADR-009)
+## Btrfs layout
 
 | Subvolume | Mount | Snapshotted |
 |---|---|---|
@@ -110,7 +110,7 @@ The D-Bus interface is in [store](store.md) §D-Bus (`Check`, `Apply`, `ListSnap
 
 ## Security defaults
 
-- firewalld zone `lugh-public`: inbound denied except DHCPv6 client and mDNS (ADR-023).
+- firewalld zone `lugh-public`: inbound denied except DHCPv6 client and mDNS.
 - AppArmor enforcing; Shield adds its own layers ([shield](shield.md)).
 - First user in `sudo`, root locked, yescrypt hashes.
 - No listening services on a fresh install except avahi (Standard), checked in CI with `ss -tulpn`.
