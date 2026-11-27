@@ -3,130 +3,19 @@
 
 #![allow(clippy::unwrap_used)]
 
-use std::io::{Read, Write};
+#[path = "hyprland_fake/fake.rs"]
+mod fake;
+
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use lugh_shell_core::wm::hyprland::{EVENT_SOCKET, HyprlandAdapter, REQUEST_SOCKET};
+use fake::{EVENT_LOG, EventCmd, FakeHyprland, WAIT, serve};
+use lugh_shell_core::wm::hyprland::{HyprlandAdapter, REQUEST_SOCKET, parse_event};
 use lugh_shell_core::wm::{
     CompositorAdapter, EventStream, WindowId, WmChange, WmError, WmEvent, WmState, WorkspaceId,
 };
-
-const CLIENTS: &str = include_str!("../src/wm/hyprland/fixtures/clients-0.50.json");
-const WORKSPACES: &str = include_str!("../src/wm/hyprland/fixtures/workspaces-0.50.json");
-const MONITORS: &str = include_str!("../src/wm/hyprland/fixtures/monitors-0.50.json");
-const ACTIVE_WINDOW: &str = include_str!("../src/wm/hyprland/fixtures/activewindow-0.50.json");
-const ACTIVE_WORKSPACE: &str =
-    include_str!("../src/wm/hyprland/fixtures/activeworkspace-0.50.json");
-const EVENT_LOG: &str = include_str!("../src/wm/hyprland/fixtures/events-0.50.log");
-
-const WAIT: Duration = Duration::from_secs(3);
-
-enum EventCmd {
-    Line(String),
-    /// Close the event connection and accept the next one.
-    Drop,
-    /// Report whether the client closed its end.
-    ExpectClosed(Sender<bool>),
-}
-
-struct FakeHyprland {
-    dir: tempfile::TempDir,
-    requests: Arc<Mutex<Vec<String>>>,
-    events: Sender<EventCmd>,
-}
-
-fn reply_to(request: &str) -> String {
-    let one = |cmd: &str| -> String {
-        if cmd.contains("0xdead") || cmd.starts_with("dispatch bogus") {
-            "No such window found".into()
-        } else {
-            "ok".into()
-        }
-    };
-    match request {
-        "j/clients" => CLIENTS.into(),
-        "j/workspaces" => WORKSPACES.into(),
-        "j/monitors" => MONITORS.into(),
-        "j/activewindow" => ACTIVE_WINDOW.into(),
-        "j/activeworkspace" => ACTIVE_WORKSPACE.into(),
-        r if r.starts_with("[[BATCH]]") => r["[[BATCH]]".len()..]
-            .split(';')
-            .map(one)
-            .collect::<Vec<_>>()
-            .join("\n\n"),
-        r => one(r),
-    }
-}
-
-impl FakeHyprland {
-    fn start() -> Self {
-        let dir = tempfile::tempdir().unwrap();
-        let requests = Arc::new(Mutex::new(Vec::new()));
-
-        let req_listener = UnixListener::bind(dir.path().join(REQUEST_SOCKET)).unwrap();
-        let log = Arc::clone(&requests);
-        std::thread::spawn(move || {
-            for stream in req_listener.incoming() {
-                let Ok(mut stream) = stream else { return };
-                // Like Hyprland: one read of the request, one reply, close.
-                let mut buf = [0u8; 8192];
-                let n = stream.read(&mut buf).unwrap_or(0);
-                let request = String::from_utf8_lossy(&buf[..n]).into_owned();
-                let reply = reply_to(&request);
-                log.lock().unwrap().push(request);
-                let _ = stream.write_all(reply.as_bytes());
-            }
-        });
-
-        let ev_listener = UnixListener::bind(dir.path().join(EVENT_SOCKET)).unwrap();
-        let (tx, rx) = mpsc::channel::<EventCmd>();
-        std::thread::spawn(move || {
-            let Ok((mut conn, _)) = ev_listener.accept() else {
-                return;
-            };
-            for cmd in rx {
-                match cmd {
-                    EventCmd::Line(line) => {
-                        let _ = conn.write_all(line.as_bytes());
-                    }
-                    EventCmd::Drop => {
-                        drop(conn);
-                        let Ok((next, _)) = ev_listener.accept() else {
-                            return;
-                        };
-                        conn = next;
-                    }
-                    EventCmd::ExpectClosed(reply) => {
-                        conn.set_read_timeout(Some(WAIT)).unwrap();
-                        let mut b = [0u8; 1];
-                        let _ = reply.send(matches!(conn.read(&mut b), Ok(0)));
-                    }
-                }
-            }
-        });
-
-        Self {
-            dir,
-            requests,
-            events: tx,
-        }
-    }
-
-    fn adapter(&self) -> HyprlandAdapter {
-        HyprlandAdapter::with_socket_dir(self.dir.path())
-    }
-
-    fn send(&self, text: &str) {
-        self.events.send(EventCmd::Line(text.to_owned())).unwrap();
-    }
-
-    fn take_requests(&self) -> Vec<String> {
-        std::mem::take(&mut *self.requests.lock().unwrap())
-    }
-}
 
 /// Collects `n` events, failing the test if they do not arrive in time.
 fn collect(stream: &EventStream, n: usize) -> Vec<WmEvent> {
@@ -321,22 +210,11 @@ fn snapshot_events_and_dispatch_end_to_end() {
 #[test]
 fn falls_back_to_legacy_dispatch_syntax() {
     let dir = tempfile::tempdir().unwrap();
-    let listener = UnixListener::bind(dir.path().join(REQUEST_SOCKET)).unwrap();
-    let seen: Arc<Mutex<Vec<String>>> = Arc::default();
-    let log = Arc::clone(&seen);
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut s) = stream else { return };
-            let mut buf = [0u8; 4096];
-            let n = s.read(&mut buf).unwrap_or(0);
-            let request = String::from_utf8_lossy(&buf[..n]).into_owned();
-            let reply = if request.contains("hl.dsp.") {
-                "Invalid dispatcher"
-            } else {
-                "ok"
-            };
-            log.lock().unwrap().push(request);
-            let _ = s.write_all(reply.as_bytes());
+    let seen = serve(dir.path(), |request| {
+        if request.contains("hl.dsp.") {
+            "Invalid dispatcher".into()
+        } else {
+            "ok".into()
         }
     });
     let wm = HyprlandAdapter::with_socket_dir(dir.path());
@@ -367,15 +245,7 @@ fn unavailable_compositor() {
 #[test]
 fn malformed_json_is_an_error_not_a_panic() {
     let dir = tempfile::tempdir().unwrap();
-    let listener = UnixListener::bind(dir.path().join(REQUEST_SOCKET)).unwrap();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut s) = stream else { return };
-            let mut buf = [0u8; 1024];
-            let _ = s.read(&mut buf);
-            let _ = s.write_all(b"[{\"address\": 5,");
-        }
-    });
+    serve(dir.path(), |_| "[{\"address\": 5,".into());
     let wm = HyprlandAdapter::with_socket_dir(dir.path());
     assert!(matches!(wm.snapshot(), Err(WmError::Json { .. })));
 }
@@ -391,7 +261,7 @@ fn recorded_session_replays_without_surprises() {
     let mut state = WmState::from_snapshot(snapshot);
     let mut resync_at = Vec::new();
     for line in EVENT_LOG.lines() {
-        let ev = lugh_shell_core::wm::hyprland::parse_event(line);
+        let ev = parse_event(line);
         state.apply(&ev);
         if state.take_resync() {
             resync_at.push(line.split(">>").next().unwrap_or_default().to_owned());
