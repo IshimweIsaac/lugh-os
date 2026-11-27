@@ -4,9 +4,8 @@
 //! suffix on the component (ARCHITECTURE §2), e.g. `space.lugh.Settings1`,
 //! exported at the matching object path `/space/lugh/Settings1`.
 //!
-//! `zbus` is built on the tokio runtime (`default-features = false,
-//! features = ["tokio"]`), so the helpers here must be awaited inside a tokio
-//! runtime. The `zbus` crate is re-exported so callers use the same version.
+//! The `zbus` crate (built on tokio) is re-exported so callers use the same
+//! version.
 //!
 //! The `space.lugh` namespace is a placeholder until a domain is chosen; it
 //! lives only in the constants below so the rename is a one-line change.
@@ -40,16 +39,6 @@ pub fn object_path(component: &str) -> String {
         "invalid component {component:?}"
     );
     format!("{PATH_PREFIX}/{component}")
-}
-
-/// Connects to the user's session bus.
-pub async fn connect_session() -> zbus::Result<zbus::Connection> {
-    zbus::Connection::session().await
-}
-
-/// Connects to the system bus.
-pub async fn connect_system() -> zbus::Result<zbus::Connection> {
-    zbus::Connection::system().await
 }
 
 /// A name element valid in both bus names and object paths.
