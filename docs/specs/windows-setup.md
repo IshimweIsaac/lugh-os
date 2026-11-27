@@ -1,6 +1,6 @@
 # Windows Setup (`LughSetup.exe`) — Spec
 
-> Status: **Draft** (not started; `windows-setup/` is a placeholder) · Owner phase: **6** (R&D can start after Phase 1) · Related ADRs: ADR-006, ADR-008, ADR-009, ADR-022
+> Status: **Draft** (not started; `windows-setup/` is a placeholder) · Owner phase: **6** (R&D can start after Phase 1)
 
 ## Purpose
 
@@ -28,7 +28,7 @@ A Windows app that installs Lugh next to (or instead of) Windows with no USB sti
 
 ## Technology
 
-Rust core + Qt 6/QML via cxx-qt (ADR-006), Qt DLLs bundled. Windows APIs via the `windows` crate: Storage WMI (`MSFT_Disk`, `MSFT_Partition` `GetSupportedSize`/`Resize`/`CreatePartition`, `MSFT_Volume.Format`), `Win32_EncryptableVolume` (BitLocker), `GetFirmwareType`, `GetSystemPowerStatus`, registry, and `bcdedit.exe` by full path with checked exit codes.
+Rust core + Qt 6/QML via cxx-qt, Qt DLLs bundled. Windows APIs via the `windows` crate: Storage WMI (`MSFT_Disk`, `MSFT_Partition` `GetSupportedSize`/`Resize`/`CreatePartition`, `MSFT_Volume.Format`), `Win32_EncryptableVolume` (BitLocker), `GetFirmwareType`, `GetSystemPowerStatus`, registry, and `bcdedit.exe` by full path with checked exit codes.
 
 ## Pipeline
 
