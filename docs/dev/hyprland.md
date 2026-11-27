@@ -1,6 +1,6 @@
 # Hyprland: the interim compositor
 
-Phases 1–4 run `lugh-shell` on Hyprland (ADR-012). Sources: `ui/shell/hypr/`
+Phases 1–4 run `lugh-shell` on Hyprland. Sources: `ui/shell/hypr/`
 (compositor config) and `ui/shell/session/` (session launcher and units), both
 shipped by the `lugh-session` package.
 
@@ -84,7 +84,7 @@ session bus.
 | Volume, mic, brightness, media, Caps Lock | Change the value and show the OSD (`media-key.sh` → `ShowOSD`); work on the lock screen |
 
 Apps start through `scripts/launch.sh`, which runs them in an
-`app-lugh-<id>-<rand>.scope` (ADR-015).
+`app-lugh-<id>-<rand>.scope`.
 
 `ShowOSD(s kind, d value)` kinds: `volume` (0–1.5), `volume-muted`,
 `microphone` (1/0), `brightness`, `kbd-brightness` (0–1), `caps-lock` (1/0).
@@ -148,7 +148,7 @@ greetd ─► lugh-session  (wayland-sessions/lugh.desktop)
 ```
 
 - `Lugh` comes first in `XDG_CURRENT_DESKTOP` so portals read
-  `lugh-portals.conf` (ADR-020: hyprland for ScreenCast/Screenshot/
+  `lugh-portals.conf` (hyprland for ScreenCast/Screenshot/
   GlobalShortcuts, gtk for the rest, gnome-keyring for Secret).
 - The compositor is not a systemd unit: `lugh-session` runs it and waits,
   which keeps seat handling with the login session. Its output goes to the
