@@ -96,20 +96,12 @@ FocusScope {
         if (open) { _prepare(); _t = 1; }
     }
 
-    function _show() {
-        _prepare();
+    function _show() { _prepare(); _animateT(1, Theme.durMedium); }
+    function _hide() { _enterPending = false; _animateT(0, Theme.durSmall); }
+    function _animateT(to, duration) {
         tAnim.stop();
-        tAnim.to = 1;
-        tAnim.duration = Theme.dur(Theme.durMedium);
-        tAnim.easing.bezierCurve = Theme.easeStandard;
-        tAnim.start();
-    }
-    function _hide() {
-        _enterPending = false;
-        tAnim.stop();
-        tAnim.to = 0;
-        tAnim.duration = Theme.dur(Theme.durSmall);
-        tAnim.easing.bezierCurve = Theme.easeStandard;
+        tAnim.to = to;
+        tAnim.duration = Theme.dur(duration);
         tAnim.start();
     }
     NumberAnimation {
@@ -117,6 +109,7 @@ FocusScope {
         target: root
         property: "_t"
         easing.type: Easing.BezierSpline
+        easing.bezierCurve: Theme.easeStandard
     }
 
     function _prepare() {
