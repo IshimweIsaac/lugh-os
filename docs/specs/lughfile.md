@@ -1,6 +1,6 @@
 # Lughfile — Spec
 
-> Status: **Draft** · Owner phase: **2** (CLI, export/apply/sync) · extended in **3** (store/bridge entries, installer restore) · Related ADRs: ADR-007, ADR-009, ADR-018, ADR-019
+> Status: **Draft** · Owner phase: **2** (CLI, export/apply/sync) · extended in **3** (store/bridge entries, installer restore)
 
 ## Purpose
 
