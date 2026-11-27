@@ -1,10 +1,10 @@
 # Phase 3 — Store + Bridge
 
-> Status: **Draft** · Size: **XL** · Depends on: Phase 2 · Specs: [store](../specs/store.md), [bridge](../specs/bridge.md), [lughfile](../specs/lughfile.md), [installer](../specs/installer.md), [system-base](../specs/system-base.md) · Decisions: ADR-003, 009, 013, 015, 016, 018, 019
+> Status: **Draft** · Size: **XL** · Depends on: Phase 2 · Specs: [store](../specs/store.md), [bridge](../specs/bridge.md), [lughfile](../specs/lughfile.md), [installer](../specs/installer.md), [system-base](../specs/system-base.md)
 
 ## Goal
 
-One store for everything. **Lugh Store** searches, installs, updates and removes apps from apt, Flathub and Windows recipes, and search is Windows-aware: "Notepad++" or "Photoshop" shows the native app, Linux alternatives, or "Run the Windows version". Opening any `.exe`/`.msi` starts **Lugh Bridge**, which installs it into its own bottle (ADR-016); games run Proton through umu. One **update center** updates system, apps, firmware and runners after a Btrfs snapshot, with rollback from the boot menu. Lughfiles carry Store and Bridge apps, and the installer can restore a setup from a Lughfile git URL.
+One store for everything. **Lugh Store** searches, installs, updates and removes apps from apt, Flathub and Windows recipes, and search is Windows-aware: "Notepad++" or "Photoshop" shows the native app, Linux alternatives, or "Run the Windows version". Opening any `.exe`/`.msi` starts **Lugh Bridge**, which installs it into its own bottle; games run Proton through umu. One **update center** updates system, apps, firmware and runners after a Btrfs snapshot, with rollback from the boot menu. Lughfiles carry Store and Bridge apps, and the installer can restore a setup from a Lughfile git URL.
 
 ## Scope
 
@@ -29,14 +29,14 @@ One store for everything. **Lugh Store** searches, installs, updates and removes
 
 Ship in three milestones, each with its own ISO: **3a** apt + Flatpak Store, **3b** Bridge, **3c** updates and rollback.
 
-1. **Store daemon (ADR-019):** one source trait over PackageKit (apt), libflatpak and Bridge. AppStream metadata merged by ID so one card lists every source; default source: verified Flathub for GUI apps, apt for system and CLI tools, recipes only for Windows-only apps; the user can override. Polkit for install, remove and repo-add. Details: [store spec](../specs/store.md).
+1. **Store daemon:** one source trait over PackageKit (apt), libflatpak and Bridge. AppStream metadata merged by ID so one card lists every source; default source: verified Flathub for GUI apps, apt for system and CLI tools, recipes only for Windows-only apps; the user can override. Polkit for install, remove and repo-add. Details: [store spec](../specs/store.md).
 2. **Windows-aware search:** `alternatives.toml` maps ~150 Windows app names to native apps, alternatives and recipes, each with a short note. Ranking: native exact match > alternatives > recipe. A missing recipe is stated, never a dead-end button.
-3. **Store UI:** home (featured, categories, "Coming from Windows?", office suites per ADR-013), app page with source picker and permissions, Windows page with compatibility tier, Installed and Updates tabs; offline, empty, loading and error states.
+3. **Store UI:** home (featured, categories, "Coming from Windows?", office suites), app page with source picker and permissions, Windows page with compatibility tier, Installed and Updates tabs; offline, empty, loading and error states.
 4. **`.exe` handling:** `lugh-bridge --open` for the Windows MIME types. Known installer hash → its recipe; otherwise ask Game / App / Old program to pick the profile; non-PE files get a clear error.
 5. **Runners:** WineHQ stable and staging side by side so bottles can pin a version; umu-launcher packaged; Proton, DXVK and VKD3D-Proton downloaded on demand with checksums; updates never change existing bottles unless the user opts in.
-6. **Bridge daemon (ADR-016):** one prefix per bottle with a `bottle.toml` (runner, profile, overrides, verbs, launch entries, recipe). Every run in an `app-lugh-bridge-*` scope (ADR-015). Launcher entries with extracted icons, per-bottle file associations, backup/restore/clone, `winecfg`/`regedit`, logs. A games library that also lists native Steam and Heroic games. Details: [bridge spec](../specs/bridge.md).
+6. **Bridge daemon:** one prefix per bottle with a `bottle.toml` (runner, profile, overrides, verbs, launch entries, recipe). Every run in an `app-lugh-bridge-*` scope. Launcher entries with extracted icons, per-bottle file associations, backup/restore/clone, `winecfg`/`regedit`, logs. A games library that also lists native Steam and Heroic games. Details: [bridge spec](../specs/bridge.md).
 7. **Recipes v1:** declarative steps only (`winetricks`, `run`, `dll_override`, `registry`, `env`, `copy`); no shell in official recipes. Catalog signed with minisign; every download sha256-checked; failures abort. First 12: Notepad++, 7-Zip, WinRAR, IrfanView, Epic, EA app, Ubisoft Connect, Battle.net, GOG Galaxy (Heroic suggested for Epic and GOG), a 32-bit legacy title, a .NET 4.8 sample, a DX12 demo.
-8. **Updates and rollback (ADR-009):** apt, Flatpak, fwupd and opt-in runner updates; daily security downloads, weekly regular updates; snapper pre/post per apt transaction plus a named `lugh-update-<ts>` snapshot; grub-btrfs snapshot submenu; a banner in a booted snapshot with **Make this the current system** (`snapper rollback`, or a custom subvolume swap if it fails on the flat `@` layout; prototype first).
+8. **Updates and rollback:** apt, Flatpak, fwupd and opt-in runner updates; daily security downloads, weekly regular updates; snapper pre/post per apt transaction plus a named `lugh-update-<ts>` snapshot; grub-btrfs snapshot submenu; a banner in a booted snapshot with **Make this the current system** (`snapper rollback`, or a custom subvolume swap if it fails on the flat `@` layout; prototype first).
 9. **Lughfile v2:** `[store]` apps and `[bridge]` bottles (recreated from recipes; full bottle backups optional). v1 migrates automatically. Calamares takes a git URL, clones it into the new home, and a first-boot service runs `lugh apply --yes` once network and session are up.
 
 ## Acceptance criteria
