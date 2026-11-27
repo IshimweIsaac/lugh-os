@@ -56,7 +56,7 @@ How the pieces fit. Reasons are in [DECISIONS.md](DECISIONS.md); detail per piec
  lugh-shell ──D-Bus──▶ NetworkManager, BlueZ, UPower, PipeWire, logind, MPRIS, Notifications
 ```
 
-1. **UIs never touch the system directly**; they call a daemon. The shell is the exception for desktop plumbing, through the Qt-free `lugh-shell-core` (ADR-027).
+1. **UIs never touch the system directly**; they call a daemon. The shell is the exception for desktop plumbing, through the Qt-free `lugh-shell-core`.
 2. **Privileged actions go through polkit**, one action ID per operation (e.g. `space.lugh.tasks.unit-edit`). The polkit agent lives in the shell.
 3. System-bus daemons: `stored`, `tasksd`, `updated`, `configd` (system part). Session-bus: `bridged`, `shieldd`, `settingsd`, `configd` (user part).
 4. Daemons are D-Bus-activated and exit when idle, which keeps idle RAM low.
@@ -66,7 +66,7 @@ How the pieces fit. Reasons are in [DECISIONS.md](DECISIONS.md); detail per piec
 
 - greetd runs `lugh-greeter` (in cage) and then `lugh-session`, which starts Hyprland and tears the session down when it exits.
 - The compositor starts `lugh-session.target`; `lugh-shell.service` is bound to it and restarted by systemd on a crash.
-- Every app launched by the shell runs in a transient scope `app-lugh-<appid>-<id>.scope` (ADR-015). Planned: Shield apps in `lugh-shield.slice`, Wine bottles in `app-lugh-bridge-<bottle>-<id>.scope`.
+- Every app launched by the shell runs in a transient scope `app-lugh-<appid>-<id>.scope`. Planned: Shield apps in `lugh-shield.slice`, Wine bottles in `app-lugh-bridge-<bottle>-<id>.scope`.
 
 ## 5. Wayland protocols
 
@@ -75,7 +75,7 @@ How the pieces fit. Reasons are in [DECISIONS.md](DECISIONS.md); detail per piec
 | `wlr-layer-shell-unstable-v1` | panel, launcher, notifications, OSD | yes | yes |
 | `wlr-foreign-toplevel-management` / `ext-foreign-toplevel-list` | panel apps, Alt+Tab | yes (shell uses Hyprland IPC) | yes |
 | `ext-workspace-v1` | workspaces, overview | Hyprland IPC instead | yes |
-| `ext-session-lock-v1` | lock screen | not yet (ADR-029) | yes |
+| `ext-session-lock-v1` | lock screen | not yet | yes |
 | `wp-security-context-v1` | Shield window isolation | unverified | enforced |
 | `ext-image-copy-capture` / `wlr-screencopy` | screenshots | yes | yes, blocked for quarantined clients |
 | `lugh-shell-v1` (ours, planned in `protocols/`) | modes, window marks, quarantine borders | n/a | yes |
