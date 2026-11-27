@@ -21,8 +21,6 @@
 # the same named volumes as `make hello`.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-engine="${CONTAINER_ENGINE:-$(command -v podman >/dev/null 2>&1 && echo podman || echo docker)}"
-image="localhost/lugh-hello-env:$(sha256sum "$root/tests/toolchain/Containerfile" | cut -c1-12)"
 
 features=(); test=0; verify=0; locked=1; exec_cmd=()
 while [[ $# -gt 0 ]]; do
@@ -32,17 +30,14 @@ while [[ $# -gt 0 ]]; do
     --update-lock) locked=0; shift ;;
     --verify) verify=1; shift ;;
     --exec) shift; exec_cmd=("$@"); break ;;
-    -h|--help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "build-shell: unknown option $1" >&2; exit 2 ;;
   esac
 done
 
-"$engine" image inspect "$image" >/dev/null 2>&1 \
-  || "$engine" build -t "$image" -f "$root/tests/toolchain/Containerfile" "$root/tests/toolchain"
+# shellcheck source=scripts/lib/hello-env.sh
+source "$root/scripts/lib/hello-env.sh"
 mkdir -p "$root/out"
-
-# Rootless podman maps container root to the caller; docker needs a chown.
-if [[ "$engine" == podman && "$(id -u)" != 0 ]]; then owner=0:0; else owner="$(id -u):$(id -g)"; fi
 tty=(); [[ -t 0 && -t 1 ]] && tty=(-t)
 
 in_container() {
