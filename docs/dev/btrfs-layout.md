@@ -2,7 +2,7 @@
 
 > Status: **Plan** · Written in Phase 0, implemented by the installer in Phase 1 · Decision: [ADR-009](../DECISIONS.md) · Spec: [system-base §Filesystem layout](../specs/system-base.md)
 
-Phase 0 only packages the tools (`btrfs-progs`, `snapper` in the live ISO). Nothing here is created on disk yet. This page is what the Phase 1 installer (Calamares `partition` + `mount` + `fstab` modules and our post-install job) must produce, and why.
+Nothing here exists on disk yet; the live ISO only ships `btrfs-progs` and `snapper`. This is what the installer (Calamares `partition`, `mount`, `fstab` and our post-install job) must produce.
 
 ## Partitions
 
@@ -40,10 +40,7 @@ Directories that need no subvolume of their own: `/tmp` is a tmpfs (systemd defa
 noatime,compress=zstd:1
 ```
 
-- `noatime`: no metadata write on every read. This matters on Btrfs, where an atime update means copy-on-write metadata, and it makes snapshots diverge for no reason.
-- `compress=zstd:1`: transparent compression at the cheapest zstd level. It saves about 30–50 % on system files at negligible CPU cost, and on most SSDs it is faster than not compressing.
-- `discard=async` and `space_cache=v2` are already the kernel defaults on trixie (6.12) and are not written to fstab.
-- `ssd` is auto-detected.
+`noatime` avoids copy-on-write metadata writes on every read; `zstd:1` saves 30–50 % on system files at negligible CPU cost. `discard=async`, `space_cache=v2` and `ssd` are kernel defaults on trixie and are not written.
 
 Example `/etc/fstab` written by the installer (UUIDs filled in):
 
@@ -88,10 +85,7 @@ ALLOW_GROUPS="sudo"
 SYNC_ACL="yes"
 ```
 
-- **No timeline snapshots.** Snapshots are taken around changes (apt transactions, Lugh updates), not hourly. That keeps the list short enough to read in the boot menu and in the Store's update history.
-- **Number cleanup with limits.** We keep at most 12 snapshots (6 marked important), never use more than 30 % of the filesystem, and always leave 20 % free. `snapper-cleanup.timer` enforces this.
-- `ALLOW_GROUPS="sudo"` lets the first user list snapshots without root (the Store still goes through polkit to restore).
-- `home` config: created but with `TIMELINE_CREATE="no"` and no apt hook; it is off until the user turns it on in Settings (open question in system-base: on by default for Standard?).
+Snapshots are taken around changes (apt, Lugh updates), never on a timer, so the list stays short enough to read in the boot menu. `snapper-cleanup.timer` enforces the limits. `ALLOW_GROUPS` lets the first user list snapshots; restoring still goes through polkit. A `home` config exists but stays off until the user enables it in Settings.
 
 apt integration: trixie's `snapper` package (0.10.6) ships `/etc/apt/apt.conf.d/80snapper` (checked in Phase 0), which creates a pre/post pair around each dpkg run. Its description format still has to be checked on an installed system in Phase 1; if it doesn't read `apt: <command>`, `lugh-base-files` overrides the hook.
 
