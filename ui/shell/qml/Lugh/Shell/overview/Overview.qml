@@ -42,13 +42,14 @@
 // only reassigned when their contents change, so opening never re-creates the
 // cards (whose wallpapers load asynchronously). Nothing animates at rest.
 //
-// Glass: the compositor blurs behind the layer (layer rule for
-// `lugh-overview`); in previews Theme.backdrop (the pre-blurred wallpaper) is
-// drawn under the tint instead.
+// Parts: OverviewCard (a workspace) > OverviewWindow (a window tile);
+// OverviewBackdrop, OverviewHints, OverviewGhost (drag tile); nav.js (arrows),
+// windows.js (window index, search).
 import QtQuick
-import QtQuick.Window
 import Lugh.UI
 import Lugh.Shell
+import "nav.js" as Nav
+import "windows.js" as Win
 
 FocusScope {
     id: root
@@ -177,36 +178,11 @@ FocusScope {
         }
         return qsTr("Desktop %1").arg(id);
     }
-    function _matches(w) {
-        if (_q === "") return true;
-        return w.title.toLowerCase().indexOf(_q) >= 0 || w.appName.toLowerCase().indexOf(_q) >= 0
-            || w.appId.toLowerCase().indexOf(_q) >= 0;
-    }
-    function matchCount(id) {
-        const l = windowsByWs[id] || [];
-        let n = 0;
-        for (const w of l) if (_matches(w)) ++n;
-        return n;
-    }
-
+    function _matches(w) { return Win.matches(w, _q); }
+    function matchCount(id) { return Win.matchCount(windowsByWs[id] || [], _q); }
+    function firstMatch() { return Win.firstMatch(cells, windowsByWs, _q); }
     function rebuild() {
-        const by = {};
-        const m = Services.wm.toplevels;
-        for (let i = 0; i < m.count; ++i) {
-            const t = m.get(i);
-            if (t.workspace < 1) continue;   // special workspaces (minimized)
-            const w = {
-                winId: t.winId, appId: t.appId, title: t.title, focused: t.focused,
-                appName: Services.apps.nameFor(t.appId), icon: Services.apps.iconFor(t.appId),
-                x: t.x || 0, y: t.y || 0, width: t.width || 0, height: t.height || 0,
-                monitorWidth: t.monitorWidth || 0, monitorHeight: t.monitorHeight || 0,
-                order: i,
-            };
-            (by[t.workspace] = by[t.workspace] || []).push(w);
-        }
-        // Focused window last, so it is drawn on top.
-        for (const k in by) by[k].sort((a, b) => (a.focused - b.focused) || (a.order - b.order));
-        windowsByWs = by;
+        windowsByWs = Win.collect(Services.wm.toplevels, Services.apps);
         _syncCells();
     }
     // Tracked while closed too (debounced), so the cards for occupied
@@ -238,52 +214,12 @@ FocusScope {
         rebuild();
     }
 
-    // Rows of card indices as laid out: the grid's rows (the last may be
-    // short), then the strip.
-    function _layoutRows() {
-        const out = [];
-        for (let i = 0; i < gridN; i += cols) {
-            const row = [];
-            for (let j = i; j < Math.min(gridN, i + cols); ++j) row.push(j);
-            out.push(row);
-        }
-        if (otherIds.length > 0) {
-            const row = [];
-            for (let j = gridN; j < cells.length; ++j) row.push(j);
-            out.push(row);
-        }
-        return out;
-    }
-    // Arrow keys: within a row by position, between rows to the card whose
-    // centre is nearest (rows differ in length and card size). Wraps with
-    // ShellSettings.workspaceWrap, else stops at the edges.
+    // Arrow keys (nav.js); wraps with ShellSettings.workspaceWrap.
     function move(dc, dr) {
         const all = cells;
         if (all.length === 0) return;
-        const lines = _layoutRows();
-        let i = Math.max(0, all.indexOf(selected));
-        let r = lines.findIndex(l => l.indexOf(i) >= 0);
-        const wrap = ShellSettings.workspaceWrap;
-        if (dc !== 0) {
-            const l = lines[r], len = l.length;
-            let c = l.indexOf(i) + dc;
-            c = wrap ? (c + len) % len : Math.max(0, Math.min(len - 1, c));
-            i = l[c];
-        }
-        if (dr !== 0) {
-            const n = lines.length;
-            let r2 = r + dr;
-            r2 = wrap ? (r2 + n) % n : Math.max(0, Math.min(n - 1, r2));
-            if (r2 !== r) {
-                const from = cellRect(i), cx = from.x + from.width / 2;
-                let best = lines[r2][0], bestD = Infinity;
-                for (const j of lines[r2]) {
-                    const rc = cellRect(j), d = Math.abs(rc.x + rc.width / 2 - cx);
-                    if (d < bestD) { bestD = d; best = j; }
-                }
-                i = best;
-            }
-        }
+        const i = Nav.move(Nav.layoutRows(gridN, cols, all.length), Math.max(0, all.indexOf(selected)),
+                           dc, dr, ShellSettings.workspaceWrap, cellRect);
         selected = all[i];
     }
     function step(d) {
@@ -291,12 +227,6 @@ FocusScope {
         if (n === 0) return;
         const i = Math.max(0, cells.indexOf(selected));
         selected = cells[(i + d + n) % n];
-    }
-    function firstMatch() {
-        for (const id of cells)
-            for (const w of (windowsByWs[id] || []).slice().reverse())
-                if (_matches(w)) return w;
-        return null;
     }
 
     function handleKey(event) {
@@ -386,26 +316,9 @@ FocusScope {
     Component.onCompleted: open ? _enter() : rebuild()
 
     // ---- backdrop --------------------------------------------------------------------------
-    Item {
-        id: backdrop
+    OverviewBackdrop {
         anchors.fill: parent
         opacity: root.reveal
-        visible: opacity > 0
-
-        // Preview only: the compositor's blur, simulated.
-        ShaderEffectSource {
-            anchors.fill: parent
-            visible: Theme.backdrop !== null && Theme.transparency
-            sourceItem: visible ? Theme.backdrop : null
-            hideSource: false
-            live: false
-        }
-        Rectangle {
-            anchors.fill: parent
-            color: !Theme.transparency ? Theme.bg
-                 : Theme.dark ? Qt.rgba(20 / 255, 19 / 255, 17 / 255, 0.64)
-                 : Qt.rgba(247 / 255, 246 / 255, 243 / 255, 0.58)
-        }
     }
     MouseArea {
         anchors.fill: parent
@@ -437,7 +350,7 @@ FocusScope {
     Repeater {
         id: cards
         model: root.gridIds
-        delegate: WorkspaceCard {}
+        delegate: OverviewCard { ov: root }
     }
 
     // Workspaces past the grid.
@@ -456,7 +369,7 @@ FocusScope {
     Repeater {
         id: others
         model: root.otherIds
-        delegate: WorkspaceCard { offset: root.gridN }
+        delegate: OverviewCard { ov: root; offset: root.gridN }
     }
 
     // Nothing matches the search.
@@ -470,80 +383,25 @@ FocusScope {
     }
 
     // Keyboard hints.
-    Row {
-        id: hints
+    OverviewHints {
         anchors.horizontalCenter: parent.horizontalCenter
         y: root.height - root.footerHeight + Theme.space16
-        spacing: Theme.space24
         opacity: root.reveal
         visible: opacity > 0 && root.width >= 720
-        Repeater {
-            model: [
-                { k: "← ↑ ↓ →", t: qsTr("Choose") },
-                { k: "Enter", t: qsTr("Switch") },
-                { k: qsTr("Drag"), t: qsTr("Move a window") },
-                { k: "Esc", t: qsTr("Close") },
-            ]
-            delegate: Row {
-                required property var modelData
-                spacing: Theme.space8
-                Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: keyText.implicitWidth + 2 * Theme.space8
-                    height: 20
-                    radius: Theme.radiusSm
-                    color: Theme.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06)
-                    border.width: 1
-                    border.color: Theme.glassBorder
-                    Text {
-                        id: keyText
-                        anchors.centerIn: parent
-                        text: modelData.k
-                        font: Theme.typeCaptionTnum
-                        color: Theme.text
-                    }
-                }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: modelData.t
-                    font: Theme.typeCaption
-                    color: Theme.textMuted
-                }
-            }
-        }
     }
 
     // Window tile following the pointer while dragging.
-    Rectangle {
+    OverviewGhost {
         id: ghost
-        visible: root.dragWin !== null
         z: 100
-        width: 132
-        height: 84
-        radius: Theme.radiusMd
-        color: Theme.surface
-        border.width: 2
-        border.color: root.dropWs > 0 ? Theme.accent : Theme.border
-        opacity: 0.94
-        Column {
-            anchors.centerIn: parent
-            width: parent.width - 2 * Theme.space8
-            spacing: Theme.space4
-            AppIcon {
-                anchors.horizontalCenter: parent.horizontalCenter
-                size: 32
-                iconName: root.dragWin ? root.dragWin.icon : ""
-                fallbackText: root.dragWin ? root.dragWin.appName : ""
-            }
-            Text {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                elide: Text.ElideRight
-                text: root.dragWin ? (root.dragWin.title || root.dragWin.appName) : ""
-                font: Theme.typeCaption
-                color: Theme.text
-            }
-        }
+        win: root.dragWin
+        overDrop: root.dropWs > 0
+    }
+    // Drag of a window tile: the pointer at `p` (in this item).
+    function dragTo(p) {
+        ghost.x = p.x - ghost.width / 2;
+        ghost.y = p.y - ghost.height / 2;
+        dropWs = cardAt(p.x, p.y);
     }
     function cardAt(px, py) {
         for (let i = 0; i < cells.length; ++i) {
@@ -552,308 +410,5 @@ FocusScope {
                 return cells[i];
         }
         return 0;
-    }
-
-    // ===========================================================================================
-    component WorkspaceCard: Item {
-        id: card
-        required property int modelData
-        required property int index
-        property int offset: 0          // strip cards: index in `cells` = offset + index
-        readonly property bool wallReady: wall.ready
-        readonly property int wsId: modelData
-        readonly property rect cell: root.cellRect(offset + index)
-        readonly property var wins: root.windowsByWs[wsId] || []
-        readonly property bool active: wsId === Services.wm.activeWorkspace
-        readonly property bool isSelected: wsId === root.selected
-        readonly property bool isDrop: root.dragWin !== null && root.dropWs === wsId
-        readonly property int matches: root._q === "" ? wins.length : root.matchCount(wsId)
-        readonly property bool dimmed: root._q !== "" && matches === 0
-
-        // Enter / exit: the active card zooms out of the screen, the others
-        // scale up from 0.96. Reduced motion: fade only.
-        readonly property real t: root.reveal
-        readonly property real _zoom: active && !Theme.reduceMotion ? 0.45 * (1 - t) : 0
-        readonly property real _scale: Theme.reduceMotion ? 1 : active ? 1 : 0.96 + 0.04 * t
-
-        x: cell.x * (1 - _zoom)
-        y: cell.y * (1 - _zoom)
-        width: cell.width + _zoom * (root.width - cell.width)
-        height: cell.height + _zoom * (root.height - cell.height)
-        scale: _scale
-        // The zooming active card is opaque by a third of the way, so the
-        // cards it still overlaps don't show through it.
-        opacity: (_zoom > 0 || (active && !Theme.reduceMotion) ? Math.min(1, 3 * t) : t) * (dimmed ? 0.45 : 1)
-        visible: root.reveal > 0
-        z: active ? 2 : 1
-
-        Accessible.role: Accessible.Button
-        Accessible.name: {
-            const n = wins.length;
-            let s = root.wsName(wsId) + ", " + (n === 0 ? qsTr("empty") : n === 1 ? qsTr("1 window") : qsTr("%1 windows").arg(n));
-            if (active) s += ", " + qsTr("current");
-            return s;
-        }
-
-        // Keyboard selection ring (outside the card).
-        Rectangle {
-            anchors.fill: screenRect
-            anchors.margins: -(Theme.focusRingOffset + 3)
-            radius: screenRect.radius + Theme.focusRingOffset + 3
-            color: "transparent"
-            border.width: 3
-            border.color: Theme.focusRing
-            visible: card.isSelected && root.dragWin === null
-        }
-
-        // The miniature screen.
-        Rectangle {
-            id: screenRect
-            width: card.width
-            height: card.height
-            radius: Theme.radiusMd
-            color: Theme.surface2
-            clip: true
-
-            Wallpaper {
-                id: wall
-                anchors.fill: parent
-                _useRepo: root.previewArt
-            }
-            // Hover / drop feedback.
-            Rectangle {
-                anchors.fill: parent
-                color: card.isDrop ? Theme.selectedBg
-                     : cardMouse.containsMouse && root.dragWin === null ? Qt.rgba(1, 1, 1, Theme.dark ? 0.06 : 0.12)
-                     : "transparent"
-                Behavior on color { ColorAnimation { duration: Theme.dur(Theme.durMicro) } }
-            }
-
-            MouseArea {
-                id: cardMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                enabled: root.open
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.switchTo(card.wsId)
-            }
-
-            // Windows.
-            Repeater {
-                model: card.wins
-                delegate: WindowTile {
-                    cardWidth: screenRect.width
-                    cardHeight: screenRect.height
-                    count: card.wins.length
-                }
-            }
-
-            // Empty.
-            Rectangle {
-                anchors.centerIn: parent
-                visible: card.wins.length === 0 && screenRect.height > 60
-                width: emptyText.implicitWidth + 2 * Theme.space12
-                height: 24
-                radius: 12
-                color: Qt.rgba(0, 0, 0, 0.42)
-                Text {
-                    id: emptyText
-                    anchors.centerIn: parent
-                    text: qsTr("No windows")
-                    font: Theme.typeCaption
-                    color: "#FFFFFF"
-                }
-            }
-
-            // Active: accent ring inside the card edge.
-            Rectangle {
-                anchors.fill: parent
-                radius: parent.radius
-                color: "transparent"
-                border.width: card.active ? 2 : 1
-                border.color: card.active ? Theme.accent : card.isDrop ? Theme.accent : Theme.glassBorder
-            }
-        }
-
-        // Label: number badge, name, window count.
-        Item {
-            y: screenRect.height
-            width: screenRect.width
-            height: root.labelHeight
-            opacity: card._zoom > 0 ? Math.max(0, 1 - card._zoom * 4) : 1
-
-            Rectangle {
-                id: badge
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.verticalCenterOffset: 2
-                width: 22
-                height: 22
-                radius: 6
-                color: card.active ? Theme.accent : Theme.dark ? Qt.rgba(1, 1, 1, 0.1) : Qt.rgba(0, 0, 0, 0.07)
-                Text {
-                    anchors.centerIn: parent
-                    text: card.wsId
-                    font: Theme.typeCaptionTnum
-                    color: card.active ? Theme.onAccent : Theme.text
-                }
-            }
-            Text {
-                anchors.left: badge.right
-                anchors.leftMargin: Theme.space8
-                anchors.right: count.visible ? count.left : parent.right
-                anchors.rightMargin: count.visible ? Theme.space8 : 0
-                anchors.verticalCenter: badge.verticalCenter
-                text: root.wsName(card.wsId)
-                elide: Text.ElideRight
-                maximumLineCount: 1
-                font: card.active || card.isSelected ? Theme.typeBodyStrong : Theme.typeBody
-                color: Theme.text
-            }
-            Text {
-                id: count
-                anchors.right: parent.right
-                anchors.verticalCenter: badge.verticalCenter
-                // Narrow cards (4 × 4 on a small screen, the strip): the name
-                // gets the room; the count stays in the accessible name.
-                visible: screenRect.width >= 200
-                text: {
-                    const n = card.wins.length;
-                    if (root._q !== "") return qsTr("%1 of %2").arg(card.matches).arg(n);
-                    return n === 0 ? qsTr("Empty") : n === 1 ? qsTr("1 window") : qsTr("%1 windows").arg(n);
-                }
-                font: Theme.typeCaption
-                color: Theme.textMuted
-            }
-        }
-    }
-
-    // A window drawn inside a card.
-    component WindowTile: Rectangle {
-        id: tile
-        required property var modelData
-        required property int index
-        property real cardWidth
-        property real cardHeight
-        property int count
-        readonly property var w: modelData
-        readonly property bool known: w.width > 0 && w.height > 0 && w.monitorWidth > 0 && w.monitorHeight > 0
-        readonly property bool match: root._matches(w)
-
-        // Auto-arrangement when the geometry is unknown.
-        readonly property int _cols: Math.ceil(Math.sqrt(count))
-        readonly property int _rows: Math.ceil(count / _cols)
-        readonly property real _cw: cardWidth / _cols
-        readonly property real _ch: cardHeight / _rows
-        readonly property real sx: cardWidth / Math.max(1, w.monitorWidth)
-        readonly property real sy: cardHeight / Math.max(1, w.monitorHeight)
-
-        x: known ? Math.max(0, Math.min(cardWidth - width, w.x * sx)) : (index % _cols) * _cw + _cw * 0.08
-        y: known ? Math.max(0, Math.min(cardHeight - height, w.y * sy)) : Math.floor(index / _cols) * _ch + _ch * 0.08
-        width: known ? Math.max(24, Math.min(cardWidth, w.width * sx)) : _cw * 0.84
-        height: known ? Math.max(18, Math.min(cardHeight, w.height * sy)) : _ch * 0.84
-        radius: Math.max(3, Math.min(8, width * 0.04))
-        color: Theme.dark ? "#2A2926" : "#FBFAF8"
-        border.width: 1
-        border.color: tileMouse.containsMouse ? Theme.accent : (w.focused ? Theme.border : Theme.glassBorder)
-        opacity: (root.dragWin && root.dragWin.winId === w.winId ? 0.3 : 1) * (match ? 1 : 0.28)
-        z: index
-
-        Accessible.role: Accessible.Button
-        Accessible.name: (w.title || w.appName) + " — " + w.appName
-
-        // Title strip.
-        Rectangle {
-            width: parent.width
-            height: Math.min(14, parent.height * 0.14)
-            radius: parent.radius
-            color: Theme.dark ? "#34322E" : "#ECEAE5"
-            visible: parent.height > 40
-            Rectangle {   // square the bottom corners of the strip
-                anchors.bottom: parent.bottom
-                width: parent.width
-                height: parent.radius
-                color: parent.color
-            }
-        }
-        Column {
-            anchors.centerIn: parent
-            anchors.verticalCenterOffset: parent.height > 40 ? 4 : 0
-            width: parent.width - 2 * Theme.space8
-            spacing: Theme.space4
-            AppIcon {
-                anchors.horizontalCenter: parent.horizontalCenter
-                size: Math.round(Math.max(14, Math.min(44, Math.min(tile.width, tile.height) * 0.36)))
-                iconName: tile.w.icon
-                fallbackText: tile.w.appName
-            }
-            Text {
-                width: parent.width
-                visible: tile.height >= 64 && tile.width >= 72
-                horizontalAlignment: Text.AlignHCenter
-                elide: Text.ElideRight
-                text: tile.w.title || tile.w.appName
-                font: Theme.typeCaption
-                color: Theme.text
-            }
-        }
-
-        MouseArea {
-            id: tileMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            enabled: root.open
-            cursorShape: pressed && root.dragWin ? Qt.ClosedHandCursor : Qt.PointingHandCursor
-            property point _start
-            onPressed: mouse => _start = Qt.point(mouse.x, mouse.y)
-            onPositionChanged: mouse => {
-                if (!pressed) return;
-                if (root.dragWin === null && Math.hypot(mouse.x - _start.x, mouse.y - _start.y) < 8) return;
-                if (root.dragWin === null) root.dragWin = tile.w;
-                const p = mapToItem(root, mouse.x, mouse.y);
-                ghost.x = p.x - ghost.width / 2;
-                ghost.y = p.y - ghost.height / 2;
-                root.dropWs = root.cardAt(p.x, p.y);
-            }
-            onReleased: mouse => {
-                if (root.dragWin === null) return;
-                const win = root.dragWin.winId, ws = root.dropWs;
-                root.dragWin = null;
-                root.dropWs = 0;
-                if (ws > 0 && !(root.windowsByWs[ws] || []).some(x => x.winId === win))
-                    root.moveWindow(win, ws);
-            }
-            onCanceled: { root.dragWin = null; root.dropWs = 0; }
-            onClicked: if (root.dragWin === null) root.activateWindow(tile.w.winId)
-        }
-
-        // Close button on hover.
-        Rectangle {
-            id: closeBtn
-            anchors.top: parent.top
-            anchors.right: parent.right
-            anchors.margins: -6
-            width: 22
-            height: 22
-            radius: 11
-            visible: (tileMouse.containsMouse || closeMouse.containsMouse) && root.dragWin === null && tile.width >= 40
-            color: closeMouse.containsMouse ? Theme.danger : (Theme.dark ? "#3A3834" : "#FFFFFF")
-            border.width: 1
-            border.color: closeMouse.containsMouse ? Theme.danger : Theme.border
-            Accessible.role: Accessible.Button
-            Accessible.name: qsTr("Close %1").arg(tile.w.title || tile.w.appName)
-            Icon {
-                anchors.centerIn: parent
-                name: "x"
-                size: 12
-                color: closeMouse.containsMouse ? Theme.onDanger : Theme.text
-            }
-            MouseArea {
-                id: closeMouse
-                anchors.fill: parent
-                anchors.margins: -4
-                hoverEnabled: true
-                onClicked: root.closeWindow(tile.w.winId)
-            }
-        }
     }
 }
