@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publish out/debs/*.deb as a signed apt repository in out/repo/ (ADR-003).
+# Publish out/debs/*.deb as a signed apt repository in out/repo/.
 #
 #   scripts/repo-publish.sh          # what `make repo` runs
 #
