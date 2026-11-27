@@ -1,246 +1,123 @@
 # Installer — Spec
 
-> Status: **Draft** · Owner phases: **1** (Calamares + profiles), **3** (Lughfile restore), **6** (unattended preset for Windows Setup) · Related ADRs: ADR-008, ADR-009, ADR-010, ADR-011, ADR-013, ADR-014, ADR-018
+> Status: **Draft** (not started; `installer/` is a placeholder) · Owner phases: **1** (Calamares + profiles), **3** (Lughfile restore), **6** (unattended preset for Windows Setup) · Related ADRs: ADR-008, ADR-009, ADR-010, ADR-011, ADR-013, ADR-014, ADR-018
 
 ## Purpose
 
-The installer that runs from the Lugh ISO/USB. It is Calamares with Lugh branding, custom QML pages and custom modules. It has three ways in:
-1. **Express**: a handful of screens for most people.
-2. **Advanced**: manual partitioning, encryption, filesystem, drivers and Lughfile restore.
-3. **Unattended**: driven by a preset file. Used by [Windows Setup](windows-setup.md) and by CI.
+Calamares (ADR-008) with Lugh branding, QML pages and custom modules, run from the live ISO. Three ways in:
 
-## User stories
-
-- **Windows switcher:** "I pick my language, the kind of setup I want, which disk, my name and password, and it does the rest."
-- **Linux power user:** "I can lay out partitions myself, choose LUKS, ext4 or Btrfs, and restore my whole setup from my Lughfile repo."
-- **Minimal user:** "I choose Minimal and get desktop + Firefox + VLC. Nothing else gets installed behind my back."
-- **Gamer with an NVIDIA card:** "The installer offers the right driver and tells me clearly what the blue Secure Boot screen will ask."
+1. **Express:** a handful of screens for most people.
+2. **Advanced:** manual partitioning, encryption, filesystem, drivers, Lughfile restore.
+3. **Unattended:** driven by a preset file, used by [Windows Setup](windows-setup.md) and CI.
 
 ## Requirements
 
-### Functional
-- **FR-1** Express mode has at most 6 screens before installing: Welcome, Region & keyboard, Setup type (profile), Disk, Account, Summary.
-- **FR-2** Disk choices in Express: **Erase disk**, **Install alongside** (uses free space or shrinks an existing partition, with a slider), **Replace a partition**. Advanced adds manual partitioning.
-- **FR-3** Btrfs is the default filesystem with the subvolume layout from [system-base](system-base.md). ext4 is available in Advanced.
-- **FR-4** LUKS2 full-disk encryption is optional (an Express checkbox "Encrypt this disk", and an Advanced option).
-- **FR-5** Profiles: choose **Minimal** or **Standard**, plus the optional extras **Gaming** and **Developer** (combinable).
-- **FR-6** Drivers: if an NVIDIA GPU is detected, offer "NVIDIA driver (recommended for gaming)" with Secure Boot MOK handling (§Drivers).
-- **FR-7** Lughfile restore: accept a git URL (https or ssh). Install the system packages it lists during installation, then apply the user-level parts at first login.
-- **FR-8** Unattended mode reads a preset file (§Unattended preset) and installs without UI except a progress screen. It must never modify partitions outside the region the preset allows.
-- **FR-9** Offline install works for Minimal and Standard (packages from the ISO pool). Gaming and Developer extras need a network connection, which is detected up front and explained.
-- **FR-10** After install, the first boot opens **Welcome** ([settings](settings.md) owns the Welcome flow content; the installer only schedules it).
-- **FR-11** OEM mode (preinstall, then the user creates the account on first boot) is designed for, but not shipped before Phase 7.
+| ID | Requirement |
+|---|---|
+| FR-1 | Express has at most 6 screens before installing: Welcome, Region & keyboard, Setup type, Disk, Account, Summary. |
+| FR-2 | Express disk choices: Erase disk, Install alongside (free space or shrink, with a slider), Replace a partition. Advanced adds manual partitioning. |
+| FR-3 | Btrfs by default with the [system-base](system-base.md) subvolume layout; ext4 in Advanced. |
+| FR-4 | Optional LUKS2 encryption (Express checkbox, Advanced option). |
+| FR-5 | Profile Minimal or Standard, plus combinable extras Gaming and Developer. |
+| FR-6 | NVIDIA GPU detected → offer the driver with Secure Boot MOK handling. |
+| FR-7 | Lughfile restore from a git URL: system parts during install, user parts at first login. |
+| FR-8 | Unattended mode installs from a preset with only a progress screen, and never touches disk space outside the region the preset allows. |
+| FR-9 | Minimal and Standard install offline from the ISO pool; Gaming and Developer need network, checked up front. |
+| FR-10 | First boot opens Welcome ([settings](settings.md) owns its content). |
+| FR-11 | OEM mode: designed for, not shipped before Phase 7. |
+| NFR-1 | Minimal on NVMe ≤ 6 min; Standard offline ≤ 9 min. |
+| NFR-2 | No destructive action without a plain-language summary of every change; erase needs explicit confirmation. |
+| NFR-3 | Keyboard-operable, Orca available (Super+Alt+S), AA contrast, usable at 1280×720. |
+| NFR-4 | Lugh pages translatable (Qt `.ts`); first targets rw, en, fr, sw. |
 
-### Non-functional
-- **NFR-1 Speed:** Minimal install on NVMe completes in ≤ 6 min. Standard (offline) in ≤ 9 min.
-- **NFR-2 Safety:** no destructive disk action without a final summary that lists each change in plain language. Erasing requires an explicit confirmation.
-- **NFR-3 Accessibility:** fully keyboard-operable. Orca can be started from the live session (Super+Alt+S). All text meets AA. Usable at 1280×720.
-- **NFR-4 Localization:** all Lugh pages are translatable (Qt `.ts`). Calamares' own translations are used for stock modules. Kinyarwanda (rw), English, French and Swahili are the first translation targets.
+## Packages
 
-## Design
-
-### Components
 | Package | Contents |
 |---|---|
-| `calamares` (Debian) | the framework |
-| `lugh-calamares-config` (Lugh repo) | `/etc/calamares/settings.conf`, module configs, branding (`/etc/calamares/branding/lugh/`), QML pages, custom modules |
-| `lugh-calamares-unattended` (Lugh repo) | `/etc/calamares-unattended/` (alternate config dir used with `calamares -c`) |
+| `calamares` (Debian) | framework |
+| `lugh-calamares-config` | `/etc/calamares/` settings, module configs, branding, QML pages, custom modules |
+| `lugh-calamares-unattended` | `/etc/calamares-unattended/` for `calamares -c` |
 
-### Module sequence (`settings.conf`)
-```yaml
-sequence:
-  - show:
-      - welcome          # Lugh QML page: language, "Try Lugh" vs "Install", network status, requirements check
-      - locale           # region + time zone (map), auto-detected via GeoIP only if online and the user allows it
-      - keyboard
-      - lughprofiles     # custom QML view module (Setup type + extras + drivers)
-      - partition        # Express choices; Advanced exposes manual
-      - users            # name, username, password, hostname (Advanced), autologin (Advanced)
-      - lughadvanced     # custom: Lughfile URL, kernel (backports), filesystem, IDE choice — only in Advanced
-      - summary
-  - exec:
-      - partition
-      - mount
-      - unpackfs         # copies the live squashfs (= Core profile + live bits)
-      - machineid
-      - fstab
-      - locale
-      - keyboard
-      - localecfg
-      - luksbootkeyfile
-      - users
-      - displaymanager   # greetd + lugh-greeter
-      - networkcfg
-      - hwclock
-      - lughbtrfs        # custom shellprocess: subvolumes, snapper config, grub-btrfs (system-base.md)
-      - packages         # remove live-only pkgs; install profile meta-packages from ISO pool / network
-      - lughdrivers      # custom: NVIDIA + MOK, firmware extras detected via modalias
-      - lughlughfile     # custom: clone Lughfile, install its apt packages, schedule first-boot apply
-      - services-systemd
-      - initramfscfg
-      - initramfs
-      - bootloader       # GRUB EFI via shim; os-prober enabled when other OSes are found
-      - grubcfg
-      - lughfirstboot    # custom: enable lugh-welcome for the new user
-      - umount
-  - show:
-      - finished         # "Restart now" (+ MOK instructions if queued)
-```
-Custom modules are Python jobs (`/usr/lib/calamares/modules/lugh*`) and QML view modules for pages. They share state through Calamares **GlobalStorage** keys prefixed `lugh.` (for example `lugh.profile`, `lugh.extras`, `lugh.lughfileUrl`, `lugh.nvidia`).
+## Module sequence
 
-### Profiles (`lughprofiles`)
-Data file `/etc/calamares/modules/lughprofiles.conf`:
-```yaml
-base:
-  - id: minimal
-    name: tr("Minimal")
-    description: tr("Desktop, Firefox and VLC. Add anything later from the Store.")
-    packages: [lugh-desktop-core]
-  - id: standard
-    default: true
-    name: tr("Standard")
-    description: tr("Everyday apps: images, PDFs, archives, printing, Store and Windows app support.")
-    packages: [lugh-desktop-core, lugh-profile-standard]
-extras:
-  - id: gaming
-    name: tr("Gaming")
-    description: tr("Steam, game tuning, Windows game support.")
-    packages: [lugh-extra-gaming]
-    needsNetwork: true
-    enablesMultiarch: [i386]
-  - id: developer
-    name: tr("Developer")
-    description: tr("Code editor, Git, containers and language tools.")
-    packages: [lugh-extra-developer]
-    needsNetwork: true
-    options:
-      ide: [vscodium, vscode, zed, none]     # VISION §16 open question decides the default
-```
-Profiles are meta-packages ([build-and-release](build-and-release.md) §Packaging), so the same choice can be made later with `lugh profile add gaming`.
+- **show:** welcome (language, Try vs Install, requirements) → locale (GeoIP only if allowed) → keyboard → `lughprofiles` → partition → users → `lughadvanced` (Advanced only: Lughfile URL, kernel, filesystem, IDE) → summary.
+- **exec:** partition, mount, unpackfs, machineid, fstab, locale, keyboard, localecfg, luksbootkeyfile, users, displaymanager (greetd + lugh-greeter, ADR-014), networkcfg, hwclock, `lughbtrfs` (subvolumes, snapper, grub-btrfs), packages (remove live-only, add profile packages), `lughdrivers`, `lughlughfile`, services-systemd, initramfscfg, initramfs, bootloader (GRUB via shim, os-prober on), grubcfg, `lughfirstboot`, umount.
+- **show:** finished ("Restart now", plus MOK instructions if queued).
 
-### Partitioning defaults
+Custom modules are Python jobs and QML view modules named `lugh*`; they share state through GlobalStorage keys prefixed `lugh.` (`lugh.profile`, `lugh.extras`, `lugh.lughfileUrl`, `lugh.nvidia`).
+
+## Profiles
+
+| Choice | Meta-package |
+|---|---|
+| Minimal | `lugh-desktop-minimal` (exists: desktop, Firefox, VLC, foot, file manager) |
+| Standard (default) | Minimal + `lugh-profile-standard` (planned) |
+| Gaming extra | `lugh-extra-gaming` (planned; enables i386 multiarch, needs network) |
+| Developer extra | `lugh-extra-developer` (planned; IDE choice, needs network) |
+
+Profiles are meta-packages, so the same choice can be made later with `lugh profile add <name>`.
+
+## Partitioning
+
 | Choice | Result |
 |---|---|
-| Erase disk (UEFI) | GPT: ESP 512 MB FAT32 · root Btrfs (rest) · no swap partition (zram) |
-| Erase disk + encrypt | ESP · LUKS2 (Argon2id) → Btrfs. GRUB unlocks nothing; `/boot` lives inside the encrypted root with a keyfile in the initramfs (`luksbootkeyfile`), so the passphrase is asked once by Plymouth |
-| Alongside | reuses the existing ESP if ≥ 100 MB (warns if < 256 MB and the NVIDIA extra is chosen), and creates Btrfs in free space |
-| BIOS (Advanced only) | MBR or GPT with `bios_grub` 1 MB partition |
+| Erase (UEFI) | GPT: ESP 512 MB FAT32, Btrfs root, no swap partition (zram) |
+| Erase + encrypt | ESP, LUKS2 → Btrfs; `/boot` inside the encrypted root with a keyfile in the initramfs, so the passphrase is asked once |
+| Alongside | Reuse ESP if ≥ 100 MB (warn if < 256 MB with NVIDIA), Btrfs in free space |
+| BIOS (Advanced) | MBR, or GPT with a 1 MB `bios_grub` partition |
 
-> Encryption note: Debian's signed GRUB can read LUKS2 only with PBKDF2, not Argon2id. To avoid weakening LUKS, we keep `/boot` **inside** the encrypted root using the Calamares keyfile approach, and GRUB asks for the passphrase. If this proves fragile, the fallback is a separate unencrypted `/boot` (decided in Phase 1 testing; record as an ADR).
+Debian's signed GRUB reads LUKS2 only with PBKDF2, not Argon2id. If `/boot` inside LUKS proves fragile, fall back to a separate unencrypted `/boot` and record an ADR.
 
-### Drivers (`lughdrivers`)
-1. Detect GPUs via `/sys/bus/pci/devices/*/vendor` (`0x10de` = NVIDIA).
-2. If NVIDIA is present and the GPU is supported by the current `nvidia-driver` series, offer the driver (pre-checked when the Gaming extra is chosen).
-3. If Secure Boot is enabled (`mokutil --sb-state`):
-   - ensure the DKMS MOK exists (`/var/lib/dkms/mok.key`, `mok.pub`),
-   - generate an 8-digit one-time password and run `mokutil --import mok.pub` with it,
-   - show it on the **Finished** page with an illustrated walkthrough: *"After restart you'll see a blue screen: choose Enroll MOK → Continue → Yes → type 12345678 → Reboot."*
-4. If enrollment is skipped or fails, the system still boots on Nouveau/NVK. Settings → Drivers can retry.
-5. Other detected hardware gets packages from a modalias map (`lugh-hwdb`), e.g. Broadcom `broadcom-sta-dkms` (also MOK) or specific firmware.
+## Drivers (`lughdrivers`)
 
-### Lughfile restore (`lughlughfile`)
-1. In Advanced (and via an Express link "Restore my setup from a Lughfile"), the user enters a git URL. For private repos: an HTTPS token (kept only in memory, used for this clone only) or a generated SSH deploy key shown for copying.
-2. Clone into the target as `/home/<user>/.config/lugh/` (owned by the user).
-3. Run `lugh check` in the target chroot. It validates `lugh.toml` (schema in [lughfile](lughfile.md)). Errors are shown and the user can continue without restoring.
-4. During install, run `lugh apply --system-only` in the chroot (apt packages, system services, `/etc/lugh/system.toml`). Profile selection is shown as "From your Lughfile" and is locked.
-5. Install `lugh-firstboot-apply.service` (a user unit, runs once) to do `lugh apply --user` at first login (Flatpaks, Bridge bottles, dotfiles, desktop settings), with progress shown in Welcome.
+1. Detect NVIDIA via PCI vendor `0x10de`; offer the driver if the current series supports the GPU (pre-checked with Gaming).
+2. With Secure Boot on: ensure the DKMS MOK exists, `mokutil --import` it with a generated 8-digit one-time password, and show an illustrated walkthrough plus the password on the Finished page.
+3. If enrollment is skipped or fails, the system boots on Nouveau/NVK; Settings → Drivers can retry.
+4. Other hardware gets packages from a modalias map (e.g. `broadcom-sta-dkms`, firmware).
 
-### Unattended preset (used by Windows Setup and CI)
-Located by the kernel parameter `lugh.preset=<device>:<path>`, e.g. `lugh.preset=LABEL=LUGH-SETUP:/preset.toml`. The live session's `lugh-unattended.service` reads it and starts `calamares -c /etc/calamares-unattended`. That config dir has the same `exec` sequence and a `show` sequence of only a branded progress page and Finished.
+## Lughfile restore (`lughlughfile`)
 
-```toml
-version = 1
-source = "windows-setup"            # windows-setup | ci | oem
-session_id = "6f1c…"                # matches the Windows Setup journal
+1. User enters a git URL (Advanced, or an Express link). Private repos: an HTTPS token held in memory for this clone only, or a generated SSH deploy key to copy.
+2. Clone to `/home/<user>/.config/lugh/`, validate with `lugh check`; on errors the user may continue without restoring.
+3. Run `lugh apply --system-only` in the target; profile selection shows "From your Lughfile", locked.
+4. Enable `lugh-firstboot-apply.service` (user, once) for the user parts, with progress in Welcome. See [lughfile](lughfile.md).
 
-[locale]
-language = "en_US.UTF-8"
-timezone = "Africa/Kigali"
-keyboard = { layout = "us", variant = "" }
+## Unattended preset
 
-[profile]
-base = "standard"
-extras = ["gaming"]
-developer_ide = "none"
+Found via kernel parameter `lugh.preset=<device>:<path>` (e.g. `LABEL=LUGH-SETUP:/preset.toml`). `lugh-unattended.service` starts `calamares -c /etc/calamares-unattended` (same exec sequence; show = progress + Finished).
 
-[account]
-full_name = "Amani Uwase"
-username = "amani"
-password_hash = "$6$rounds=656000$…"   # sha512-crypt; never plaintext
-autologin = false
-hostname = "lugh-laptop"
+Preset (TOML, `version = 1`) tables: top-level `source` (windows-setup | ci | oem) and `session_id`; `[locale]` language, timezone, keyboard; `[profile]` base, extras, developer_ide; `[account]` full_name, username, `password_hash` (sha512-crypt, never plaintext), autologin, hostname; `[disk]` mode (`free-region`, or `erase-disk` for CI only), disk_serial, region_start_bytes, region_end_bytes, filesystem, encrypt (prompts for a passphrase; secrets never go in presets); `[boot]` default_os, timeout_seconds; `[drivers]` nvidia; `[lughfile]` url; `[after]` cleanup_setup_partition, reboot.
 
-[disk]
-mode = "free-region"                # free-region | erase-disk (CI only)
-disk_serial = "S4EVNX0N123456"
-region_start_bytes = 256060514304
-region_end_bytes  = 512110190592
-filesystem = "btrfs"
-encrypt = false                     # if true: a passphrase screen is shown (secrets never go in presets)
+The `lughpreset` module checks before any write:
 
-[boot]
-default_os = "lugh"                 # lugh | windows
-timeout_seconds = 5
+- Disk matched by serial **and** size, exactly.
+- Region unallocated, inside the disk, overlapping no partition.
+- On failure: write the reason to `/lugh-setup/result.json` on the setup partition, change no boot entries, reboot. Windows Setup offers Retry or Undo.
 
-[drivers]
-nvidia = "auto"                     # auto | yes | no
+## First boot
 
-[lughfile]
-url = ""                            # optional
-
-[after]
-cleanup_setup_partition = true      # see windows-setup.md §Cleanup
-reboot = true
-```
-Safety rules enforced by the `lughpreset` module before any write:
-- The disk is matched by **serial and size**. Abort if there's no exact match.
-- The region must be **unallocated** and within the disk, and must not overlap any partition. Otherwise abort.
-- On abort: write a reason to `/lugh-setup/result.json` on the setup partition, set no boot changes, and reboot. Windows Setup reads that file and offers Retry or Undo ([windows-setup](windows-setup.md)).
-
-### First boot
-- `lughfirstboot` enables `lugh-welcome` autostart for the new user (Welcome: theme light/dark, desktop mode Lugh/Classic/Focus, Lughfile sync setup, featured apps including the LibreOffice/OnlyOffice suggestion per ADR-013, Bridge introduction).
-- Live-only packages (`calamares`, `live-boot`, `live-config`, `lugh-live-session`) are removed by the `packages` job.
+`lughfirstboot` enables Welcome for the new user (theme, desktop mode, Lughfile sync, featured apps incl. the office suggestion per ADR-013, Bridge intro). Live-only packages (`calamares`, `live-boot`, `live-config`, live session bits) are removed.
 
 ## UX
 
-### Express flow
-```
-[Welcome] → [Region & keyboard] → [Setup type] → [Disk] → [Account] → [Summary] → (Installing…) → [Done]
-  Try / Install   map + layout test   Minimal|Standard    Erase|Alongside   name/user/pw   plain-language list
-                                      + Gaming + Dev        |Replace         + encrypt?     of every change
-                                      + NVIDIA (if found)
-```
-- An **Advanced** toggle sits at the bottom left of every page. Switching it on adds the `lughadvanced` page and manual partitioning, and never loses what was entered.
-- **Installing** shows a branded slideshow (what's in Lugh: modes, Store, Bridge, Shield, Lughfile), a real progress bar with the current step, and "Show details" for the log.
-- **Done:** "Restart now", plus MOK instructions if they apply.
-
-### States
-| State | Behaviour |
-|---|---|
-| Loading | disk scan with a skeleton list (< 2 s typical) |
-| Empty | no disk found: explains RAID/RST mode (*"Your disk may be in Intel RST/RAID mode. Switch to AHCI in firmware settings."*) with a link to the guide |
-| Error (requirements) | blocks only for hard failures (no disk ≥ 25 GB, < 2 GB RAM). Warnings (no network, battery, BIOS mode) can be dismissed |
-| Error (during install) | stops, shows the failed step in plain language, "Save log to USB" and "Copy log". The disk state is described honestly ("Your Windows partition was not changed" / "The new partition was created but is empty") |
-| No network | the Gaming and Developer extras are greyed out with "Connect to the internet to add this", plus a network button that opens the shell's Wi-Fi panel |
-
-### Keyboard
-Enter = Next, Esc = Back (with confirmation if it would discard input), Alt+A toggles Advanced, Tab moves through controls, and the focus ring is always visible.
+- An **Advanced** toggle on every page adds `lughadvanced` and manual partitioning without losing input.
+- Installing: slideshow, real progress with the current step, "Show details" for the log. Done: Restart now (+ MOK steps).
+- States: disk scan skeleton; no disk → explain Intel RST/RAID → AHCI; hard blocks only for no disk ≥ 25 GB or < 2 GB RAM, other warnings dismissable; install failure shows the step, Save/Copy log, and the honest disk state ("Your Windows partition was not changed"); offline greys out network-only extras with a Wi-Fi button.
+- Keys: Enter Next, Esc Back (confirms if it discards input), Alt+A Advanced, visible focus ring.
 
 ## Security & privacy
-- Passwords are passed to the `users` module in memory only. Presets contain only a hash.
-- Lughfile tokens are never written to disk. SSH deploy keys are generated in the target user's `~/.ssh` with 0600 permissions, so the user can keep using them.
-- GeoIP time zone lookup is opt-in (a privacy toggle on the Region page) and goes to a Lugh-hosted endpoint, not a third party.
-- The installer log is scrubbed of passwords and tokens before saving (Calamares already masks the `users` job; the Lugh modules must do the same).
+
+Passwords live in memory only; presets hold only a hash. Lughfile tokens never touch disk; deploy keys are written 0600 in the user's `~/.ssh`. GeoIP is opt-in and Lugh-hosted. Logs are scrubbed of passwords and tokens.
 
 ## Testing
-- **CI:** unattended installs for each profile combination, plus encrypt=true with the passphrase injected through a test-only stdin hook ([build-and-release](build-and-release.md) §QEMU boot tests).
-- **Safety tests:** presets with a wrong serial, an overlapping region, or a region beyond the disk end must abort before any write. Verified by comparing partition tables before and after (`sfdisk -d`).
-- **Manual matrix (each phase release):** erase/alongside/replace × UEFI/BIOS × encrypt on/off × Btrfs/ext4. Dual boot with Windows 11 (BitLocker on and off).
-- **NVIDIA:** MOK flow on at least one real Secure Boot laptop before Phase 3 ships the Gaming extra broadly.
-- **Accessibility:** full keyboard-only pass, plus an Orca run-through of Express.
+
+- CI: unattended installs per profile combination, plus encrypted with a test-only passphrase hook.
+- Safety: wrong serial, overlapping region, region past disk end must abort with partition tables unchanged (`sfdisk -d` before/after).
+- Manual per release: erase/alongside/replace × UEFI/BIOS × encrypt × Btrfs/ext4; dual boot with Windows 11 (BitLocker on/off); NVIDIA MOK on a real Secure Boot laptop; keyboard-only and Orca passes.
 
 ## Open questions
-- `/boot` inside LUKS vs a separate `/boot` (decide in Phase 1).
-- Default IDE for the Developer extra (VISION §16).
-- Should Express show the Lughfile link, or only Advanced?
-- OEM mode scope and timing (Phase 7?).
+
+- `/boot` inside LUKS vs separate (decide in Phase 1 testing).
+- Default IDE for the Developer extra.
+- Lughfile link in Express, or Advanced only?
+- OEM mode timing.
